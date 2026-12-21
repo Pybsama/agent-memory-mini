@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- MCP `recall` tool accepts a `semantic` boolean argument to rank matches with TF-IDF cosine similarity over stemmed terms (mirroring `recall --semantic`), combining with existing filters while leaving default BM25 recall unchanged and rejecting non-boolean values or `exact: true` with an MCP tool error (#279).
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

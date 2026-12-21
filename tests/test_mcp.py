@@ -133,6 +133,8 @@ def test_mcp_tools_list(client):
         assert tool["description"]
         assert tool["inputSchema"]["type"] == "object"
         assert isinstance(tool["inputSchema"]["properties"], dict)
+    recall_schema = next(t for t in tools if t["name"] == "recall")["inputSchema"]["properties"]
+    assert recall_schema["semantic"]["type"] == "boolean"
 
 
 def _read_resource(client, uri):
@@ -311,6 +313,121 @@ def test_mcp_recall_filters(client):
     assert len(by_days) == 2
     limited = client.tool_text("recall", {"query": "login", "limit": 1})
     assert len(limited) == 1
+
+
+def test_mcp_recall_semantic_ranking_and_default_unchanged(client):
+    client.initialize()
+    spam = client.tool_text(
+        "remember",
+        {
+            "text": "deploy deploy deploy deploy deploy deploy deploy deploy",
+            "date": "2026-01-01T00:00:00+00:00",
+        },
+    )
+    relevant = client.tool_text(
+        "remember",
+        {
+            "text": "deployment failed after migrating the database schema",
+            "date": "2026-01-01T00:00:00+00:00",
+        },
+    )
+    client.tool_text(
+        "remember",
+        {"text": "weekly grocery list eggs milk bread", "date": "2026-01-01T00:00:00+00:00"},
+    )
+    query = "deploying database migration failure"
+    # Default keyword/BM25 recall does not fold deploying/migration/failure onto
+    # deployment/migrating/failed, so it only matches the note containing "database".
+    default_hits = client.tool_text("recall", {"query": query})
+    assert [r["id"] for r in default_hits] == [relevant["id"]]
+    false_hits = client.tool_text("recall", {"query": query, "semantic": False})
+    assert [r["id"] for r in false_hits] == [relevant["id"]]
+    # With semantic=True, TF-IDF cosine similarity over stemmed terms matches both
+    # notes and ranks the multi-concept note above the repeated single-keyword note.
+    semantic_hits = client.tool_text("recall", {"query": query, "semantic": True})
+    assert [r["id"] for r in semantic_hits] == [relevant["id"], spam["id"]]
+
+
+def test_mcp_recall_semantic_with_filters_and_sort(client):
+    client.initialize()
+    client.tool_text(
+        "remember",
+        {
+            "text": "deployment failed after migrating the database",
+            "tags": ["ops", "db"],
+            "session": "work",
+            "date": "2026-01-05T00:00:00+00:00",
+        },
+    )
+    client.tool_text(
+        "remember",
+        {
+            "text": "deploying the database migration script",
+            "tags": ["ops", "db"],
+            "session": "personal",
+            "date": "2026-01-05T00:00:00+00:00",
+        },
+    )
+    client.tool_text(
+        "remember",
+        {
+            "text": "deploying the database migration note",
+            "tags": ["other"],
+            "session": "work",
+            "date": "2026-01-05T00:00:00+00:00",
+        },
+    )
+    client.tool_text(
+        "remember",
+        {
+            "text": "deploying service update today",
+            "tags": ["ops", "db"],
+            "session": "work",
+        },
+    )
+    query = "deploying database migration failure"
+    filtered = client.tool_text(
+        "recall",
+        {
+            "query": query,
+            "semantic": True,
+            "session": "work",
+            "tag": "ops",
+            "tags": ["ops", "db"],
+            "before": "2026-02-01",
+            "after": "2026-01-01",
+            "limit": 5,
+        },
+    )
+    assert [r["text"] for r in filtered] == ["deployment failed after migrating the database"]
+
+    by_days = client.tool_text(
+        "recall",
+        {"query": "deployment", "semantic": True, "session": "work", "days": 1},
+    )
+    assert [r["text"] for r in by_days] == ["deploying service update today"]
+
+    by_recency = client.tool_text(
+        "recall",
+        {
+            "query": query,
+            "semantic": True,
+            "session": "work",
+            "tag": "ops",
+            "sort": "recency",
+            "limit": 1,
+        },
+    )
+    assert [r["text"] for r in by_recency] == ["deploying service update today"]
+
+    empty_query = client.tool_text(
+        "recall",
+        {"query": "", "semantic": True, "session": "work", "tag": "ops", "limit": 2},
+    )
+    assert [r["text"] for r in empty_query] == [
+        "deploying service update today",
+        "deployment failed after migrating the database",
+    ]
 
 
 def test_mcp_remember_with_date_and_supersedes(client):
@@ -532,6 +649,11 @@ def test_mcp_malformed_json_then_recovers(client):
         ("recall", {"query": "x", "days": -1}),
         ("recall", {"query": "x", "sort": "nope"}),
         ("recall", {"query": "x", "exact": "yes"}),
+        ("recall", {"query": "x", "semantic": "true"}),
+        ("recall", {"query": "x", "semantic": 1}),
+        ("recall", {"query": "x", "semantic": None}),
+        ("recall", {"query": "x", "semantic": []}),
+        ("recall", {"query": "x", "exact": True, "semantic": True}),
         ("recall", {"query": "x", "after": "2026-13-01"}),
         ("list", {"limit": 0}),
         ("list", {"days": 0}),
@@ -570,6 +692,11 @@ def test_mcp_malformed_json_then_recovers(client):
         "recall-days-negative",
         "recall-bad-sort",
         "recall-exact-not-bool",
+        "recall-semantic-string",
+        "recall-semantic-int",
+        "recall-semantic-none",
+        "recall-semantic-list",
+        "recall-semantic-with-exact",
         "recall-bad-after",
         "list-limit-zero",
         "list-days-zero",

@@ -190,11 +190,14 @@ def _tool_recall(store_path, args, passphrase=None):
     if sort not in ("score", "relevance", "recency"):
         raise ToolError("--sort must be 'score', 'relevance' or 'recency'")
     exact = _as_bool(args.get("exact", False), "--exact")
+    semantic = _as_bool(args.get("semantic", False), "--semantic")
+    if exact and semantic:
+        raise ToolError("--semantic cannot be combined with --exact")
     records = _apply_filters(store_mod.load_all(store_path, passphrase=passphrase), args)
     if days is not None:
         records = summary_mod.recent_records(records, days)
     records = summary_mod.filter_by_date(records, after, before)
-    return search_mod.recall(records, query, limit=limit, sort=sort, exact=exact)
+    return search_mod.recall(records, query, limit=limit, sort=sort, exact=exact, semantic=semantic)
 
 
 def _filter_session_tag(records, args):
@@ -384,6 +387,13 @@ TOOLS = [
                 "exact": {
                     "type": "boolean",
                     "description": "Match the query as a phrase in note text only.",
+                },
+                "semantic": {
+                    "type": "boolean",
+                    "description": (
+                        "Rank by TF-IDF cosine similarity over stemmed terms instead of BM25 "
+                        "(cannot be combined with exact)."
+                    ),
                 },
             },
             "required": ["query"],
