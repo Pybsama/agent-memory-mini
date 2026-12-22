@@ -143,6 +143,45 @@ python -m agent_memory recall --regex "bug #[0-9]+"
 # Combines with --session, --tag, --days, --limit and --sort as usual
 python -m agent_memory recall --semantic "deploying database migration failure"
 
+# Hybrid: fuse keyword (BM25) and semantic (TF-IDF) rankings, so exact
+# matches and stemmed concept matches surface together. Plain stores
+# also get a persistent binary index sidecar (<store>.index.bin) so recall
+# scores candidate notes from postings instead of rescanning the store
+python -m agent_memory recall --hybrid "deploying database migration failure"
+
+# Embeddings (optional): rank by meaning with a small local model, so
+# "car" finds a note about a "vehicle" with no shared words. Needs the
+# optional extra - fastembed (ONNX, no torch), no API key, the model
+# (BAAI/bge-small-en-v1.5, override with AGENT_MEMORY_EMBED_MODEL)
+# downloads once and then works offline. Note vectors are cached in a
+# compact binary <store>.embed.bin sidecar for plain stores
+# (unit-normalised float32 vectors, scored by dot product). When the extra is
+# installed, --hybrid includes the embedding ranking automatically.
+pip install "agent-memory-mini[embeddings]"
+python -m agent_memory recall --embed "car"
+
+# Extract facts from a conversation instead of saving the whole chat:
+# each fact becomes its own note, tagged "extracted" with its source.
+# Uses a local Ollama model when reachable (no API key, nothing leaves
+# the machine; AGENT_MEMORY_OLLAMA_URL / AGENT_MEMORY_OLLAMA_MODEL
+# override the defaults) and falls back to a rule heuristic when it is
+# not. Preview first with --dry-run; --rules forces the heuristic and
+# --no-fallback fails instead of falling back
+python -m agent_memory extract --from-file chat.txt --dry-run
+python -m agent_memory extract --from-file chat.txt
+python -m agent_memory extract "I live in Colombo. We decided to use PostgreSQL." --rules
+
+# Conflict / update: when a fact changes, supersede the outdated note.
+# The old note stays in the store stamped superseded_by (resolve still
+# uses it for point-in-time questions about the past), but recall
+# excludes it by default. --supersedes is repeatable and works on
+# plain notes, no --policy-key needed. similar finds the active notes
+# a candidate fact overlaps, before you save it
+python -m agent_memory similar "User lives in Kandy with family"
+python -m agent_memory remember "User lives in Kandy" --supersedes a1b2c3d4
+python -m agent_memory recall "User lives"                        # current note only
+python -m agent_memory recall "User lives" --include-superseded   # outdated too
+
 # Newest notes, or filtered
 python -m agent_memory list --limit 10
 python -m agent_memory list --tag bug

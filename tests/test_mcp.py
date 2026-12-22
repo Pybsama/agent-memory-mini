@@ -348,6 +348,17 @@ def test_mcp_recall_semantic_ranking_and_default_unchanged(client):
     assert [r["id"] for r in semantic_hits] == [relevant["id"], spam["id"]]
 
 
+@pytest.mark.parametrize("query", [{"query": "deploy"}, {"query": "deployment", "semantic": True}])
+def test_mcp_recall_respects_superseded_filter(client, query):
+    client.initialize()
+    old = client.tool_text("remember", {"text": "deploy on Monday"})
+    new = client.tool_text("remember", {"text": "deploy on Friday", "supersedes": old["id"]})
+    active = client.tool_text("recall", query)
+    assert [hit["id"] for hit in active] == [new["id"]]
+    history = client.tool_text("recall", {**query, "include_superseded": True})
+    assert {hit["id"] for hit in history} == {new["id"], old["id"]}
+
+
 def test_mcp_recall_semantic_with_filters_and_sort(client):
     client.initialize()
     client.tool_text(

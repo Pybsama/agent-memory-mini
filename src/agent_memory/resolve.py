@@ -59,6 +59,16 @@ def _record_moment(record, field, fallback_field=None):
         return None
 
 
+def _supersedes_ids(record):
+    """Ids one record supersedes (the field may be a str or a list)."""
+    raw = record.get("supersedes")
+    if not raw:
+        return []
+    if isinstance(raw, (list, tuple)):
+        return [str(item).strip().lower() for item in raw if str(item).strip()]
+    return [str(raw).strip().lower()]
+
+
 def _label(value):
     text = str(value)
     return text if text.isprintable() else repr(text)
@@ -107,10 +117,11 @@ def resolve(records, policy_key, at=None, scope="all", as_of=None, *, explanatio
         applicable.append((effective_from, recorded_at, record))
 
     # A note superseded by another applicable note no longer applies.
+    # `supersedes` may name one id or a list of ids (conflict.py).
     superseded_by = {}
     for _, _, record in applicable:
-        if record.get("supersedes"):
-            superseded_by.setdefault(str(record["supersedes"]).strip().lower(), record)
+        for target in _supersedes_ids(record):
+            superseded_by.setdefault(target, record)
     active = []
     for item in applicable:
         record = item[2]
@@ -231,9 +242,7 @@ def find_conflicts(records, policy_key, scope="all"):
     """
     scope = (scope or "all").strip().lower()
 
-    superseded_ids = {
-        str(r.get("supersedes", "")).strip().lower() for r in records if r.get("supersedes")
-    }
+    superseded_ids = {target for r in records for target in _supersedes_ids(r)}
     candidates = []
     for record in records:
         if record.get("policy_key") != policy_key:

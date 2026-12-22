@@ -185,7 +185,7 @@ def append(
     scope: str | None = None,
     effective_from: str | None = None,
     valid_until: str | None = None,
-    supersedes: str | None = None,
+    supersedes=None,
     links=None,
     passphrase: str | None = None,
     extra: dict | None = None,
@@ -222,8 +222,17 @@ def append(
         record["policy_key"] = policy_key.strip()
         record["scope"] = (scope or "all").strip().lower()
         record["effective_from"] = effective_from or recorded_at
-        if supersedes:
-            record["supersedes"] = supersedes
+    # `supersedes` works on plain notes too, not only decisions: the
+    # replaced notes are outdated (see conflict.py). One id stays a
+    # plain string, several become a list, as resolve expects.
+    superseded = []
+    raw_supersedes = supersedes if isinstance(supersedes, (list, tuple)) else [supersedes]
+    for target in raw_supersedes:
+        cleaned = str(target or "").strip().lower()
+        if cleaned and cleaned not in superseded:
+            superseded.append(cleaned)
+    if superseded:
+        record["supersedes"] = superseded[0] if len(superseded) == 1 else superseded
     if valid_until:
         # Stored on plain notes too (remember --expires), not only decisions.
         record["valid_until"] = valid_until
@@ -244,11 +253,35 @@ def append(
                 raise EncryptedStoreError("store is encrypted; a passphrase is required")
             records = load_all(store_path, passphrase=passphrase)
             records.append(record)
+            _stamp_superseded(records, superseded, record)
+            _write_all(store_path, records, passphrase=passphrase)
+            return record
+        if superseded:
+            # Stamp the replaced notes as outdated, so the whole store
+            # is rewritten instead of appending one line.
+            records = load_all(store_path, passphrase=passphrase)
+            records.append(record)
+            _stamp_superseded(records, superseded, record)
             _write_all(store_path, records, passphrase=passphrase)
             return record
         with store_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record
+
+
+def _stamp_superseded(records: list, superseded: list, successor: dict) -> None:
+    """Mark replaced notes outdated in place (see conflict.py).
+
+    The stamp is informational: recall exclusion and resolve derive
+    outdated state from the `supersedes` reference itself, so a note
+    stamped here still counts as evidence for point-in-time queries
+    about the past.
+    """
+    wanted = set(superseded)
+    for existing in records:
+        if str(existing.get("id", "")).strip().lower() in wanted:
+            existing["superseded_by"] = successor["id"]
+            existing["superseded_at"] = successor["recorded_at"]
 
 
 def _find_record_index(records: list, record_id: str) -> int | None:

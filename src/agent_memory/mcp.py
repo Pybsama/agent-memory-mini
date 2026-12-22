@@ -29,6 +29,7 @@ from typing import TextIO
 from urllib.parse import unquote
 
 from . import __version__
+from . import conflict as conflict_mod
 from . import crypto as crypto_mod
 from . import gitsync as gitsync_mod
 from . import handoff as handoff_mod
@@ -138,18 +139,22 @@ def _tool_remember(store_path, args, passphrase=None):
     valid_until = None
     if args.get("valid_until") is not None:
         valid_until = _parse_moment(args["valid_until"], "--valid-until")
-    supersedes_arg = _as_str(args.get("supersedes"), "--supersedes")
-    decision = any([policy_key, scope, effective_from, valid_until, supersedes_arg])
+    raw_supersedes = args.get("supersedes")
+    if isinstance(raw_supersedes, str):
+        raw_supersedes = [raw_supersedes]
+    elif raw_supersedes is not None and not isinstance(raw_supersedes, list):
+        raise ToolError(f"--supersedes must be a string or list, got {raw_supersedes!r}")
+    decision = any([policy_key, scope, effective_from, valid_until])
     if decision and not policy_key:
-        raise ToolError(
-            "--scope, --effective-from, --valid-until and --supersedes need --policy-key"
-        )
-    supersedes = None
-    if supersedes_arg:
-        target = store_mod.find(store_path, supersedes_arg, passphrase=passphrase)
+        raise ToolError("--scope, --effective-from and --valid-until need --policy-key")
+    supersedes = []
+    for raw_item in raw_supersedes or []:
+        item = _as_str(raw_item, "--supersedes")
+        target = store_mod.find(store_path, item, passphrase=passphrase)
         if target is None:
-            raise ToolError(f"no unique note with id {supersedes_arg!r}")
-        supersedes = target["id"]
+            raise ToolError(f"no unique note with id {item!r}")
+        if target["id"] not in supersedes:
+            supersedes.append(target["id"])
     try:
         record = store_mod.append(
             store_path,
@@ -193,11 +198,23 @@ def _tool_recall(store_path, args, passphrase=None):
     semantic = _as_bool(args.get("semantic", False), "--semantic")
     if exact and semantic:
         raise ToolError("--semantic cannot be combined with --exact")
-    records = _apply_filters(store_mod.load_all(store_path, passphrase=passphrase), args)
+    include_superseded = _as_bool(args.get("include_superseded", False), "--include-superseded")
+    records = store_mod.load_all(store_path, passphrase=passphrase)
+    if not include_superseded:
+        records = conflict_mod.active_records(records)
+    records = _apply_filters(records, args)
     if days is not None:
         records = summary_mod.recent_records(records, days)
     records = summary_mod.filter_by_date(records, after, before)
-    return search_mod.recall(records, query, limit=limit, sort=sort, exact=exact, semantic=semantic)
+    return search_mod.recall(
+        records,
+        query,
+        limit=limit,
+        sort=sort,
+        exact=exact,
+        semantic=semantic,
+        include_superseded=include_superseded,
+    )
 
 
 def _filter_session_tag(records, args):
@@ -342,8 +359,12 @@ TOOLS = [
                     "description": "When the decision stops applying, ISO 8601 datetime or date.",
                 },
                 "supersedes": {
-                    "type": "string",
-                    "description": "ID or unique prefix of the note this decision replaces.",
+                    "type": ["string", "array"],
+                    "items": {"type": "string"},
+                    "description": (
+                        "ID or unique prefix of the outdated note(s) this note "
+                        "replaces; replaced notes are excluded from recall by default."
+                    ),
                 },
             },
             "required": ["text"],
@@ -394,6 +415,10 @@ TOOLS = [
                         "Rank by TF-IDF cosine similarity over stemmed terms instead of BM25 "
                         "(cannot be combined with exact)."
                     ),
+                },
+                "include_superseded": {
+                    "type": "boolean",
+                    "description": "Also return outdated superseded notes (excluded by default).",
                 },
             },
             "required": ["query"],
