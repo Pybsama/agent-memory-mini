@@ -153,6 +153,9 @@ python -m agent_memory show a1b2c3d4
 python -m agent_memory show a1b2c3d4 --format text
 # fixed login bug
 
+# Print the note and its metadata as Markdown
+python -m agent_memory show a1b2c3d4 --format markdown
+
 # Read a note from standard input, from a UTF-8 file, or assign a UTC date.
 # --from-file works the same on Windows; a missing or empty file, or giving
 # both a text argument and --from-file, fails with exit code 2.
@@ -250,6 +253,7 @@ python -m agent_memory list --sort title
 python -m agent_memory sessions
 python -m agent_memory sessions --sort count   # most notes first, ties by name
 python -m agent_memory sessions --sort name    # alphabetical
+python -m agent_memory sessions --json         # same counts on one line, for scripts
 python -m agent_memory sessions rename work office   # move every note in one session
 
 # Prune stale sessions: preview first, then confirm with --yes

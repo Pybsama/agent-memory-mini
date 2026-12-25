@@ -350,10 +350,28 @@ def test_cli_show_format_json_prints_full_record(tmp_path, format_args):
     assert json.loads(result.stdout) == note
 
 
+def test_cli_show_format_markdown_includes_extra_fields_and_multiline_text(tmp_path):
+    note = _write_show_note(tmp_path)
+    note.update(text="first line\n\nsecond line", links=["def12345"], recorded_at=note["timestamp"])
+    store = tmp_path / "memory.jsonl"
+    store.write_text(json.dumps(note) + "\n", encoding="utf-8")
+    result = _run(tmp_path, "show", "abc12345", "--format", "markdown")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == (
+        "## Note abc12345\n\n"
+        "- Timestamp: 2026-01-01T00:00:00+00:00\n"
+        "- Session: work\n"
+        "- Tags: bug\n"
+        '- links: ["def12345"]\n'
+        '- recorded_at: "2026-01-01T00:00:00+00:00"\n\n'
+        "first line\n\nsecond line\n\n"
+    )
+
+
 @pytest.mark.parametrize(
     "format_args",
-    [(), ("--format", "json"), ("--format", "text")],
-    ids=["default", "json", "text"],
+    [(), ("--format", "json"), ("--format", "text"), ("--format", "markdown")],
+    ids=["default", "json", "text", "markdown"],
 )
 def test_cli_show_unknown_id_fails_with_any_format(tmp_path, format_args):
     _write_show_note(tmp_path)
@@ -2855,6 +2873,36 @@ def test_cli_sessions_sort_options_and_default(tmp_path):
         ("mid", 2),
         ("zeta", 1),
     ]
+
+
+def test_cli_sessions_json_preserves_counts_and_sort_order(tmp_path):
+    for note, session in [("one", "zeta"), ("two", "zeta"), ("three", "alpha")]:
+        saved = _run(tmp_path, "remember", note, "--session", session)
+        assert saved.returncode == 0, saved.stderr
+
+    default = _run(tmp_path, "sessions")
+    compact = _run(tmp_path, "sessions", "--json")
+    assert compact.returncode == 0, compact.stderr
+    assert len(default.stdout.splitlines()) > 1
+    assert len(compact.stdout.splitlines()) == 1
+    assert json.loads(compact.stdout) == json.loads(default.stdout) == {"zeta": 2, "alpha": 1}
+
+    by_name = _run(tmp_path, "sessions", "--json", "--sort", "name")
+    assert by_name.returncode == 0, by_name.stderr
+    assert list(json.loads(by_name.stdout).items()) == [("alpha", 1), ("zeta", 2)]
+
+
+def test_cli_sessions_json_empty_store(empty_store_dir):
+    result = _run(empty_store_dir, "sessions", "--json")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "{}"
+
+
+@pytest.mark.parametrize("command", [("prune", "--empty"), ("rename", "old", "new")])
+def test_cli_sessions_json_is_for_listing_only(tmp_path, command):
+    result = _run(tmp_path, "sessions", "--json", *command)
+    assert result.returncode == 2
+    assert "--json" in result.stderr
 
 
 def test_cli_sessions_sort_invalid_choice_fails(tmp_path):

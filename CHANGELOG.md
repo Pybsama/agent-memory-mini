@@ -9,7 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `recall --min-score N` filters out weak matches before applying the result limit (#380).
+- `show <id> --format markdown` prints one note with its full metadata (#379).
 - `tags --limit N` shows the first N tags after filtering by session and sorting (#378).
+- `sessions --json` prints session counts on one line and respects `--sort` (#373).
 
 ## [0.13.0] - 2026-12-25
 
