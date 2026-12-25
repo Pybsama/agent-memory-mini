@@ -25,6 +25,7 @@ from array import array
 from pathlib import Path
 
 from . import search as search_mod
+from . import store as store_mod
 
 _VERSION = 2
 _MAGIC = b"AMMI"
@@ -44,8 +45,20 @@ def legacy_index_path(store_path) -> Path:
 
 
 def _fingerprint(store_path, records: list) -> dict | None:
+    path = Path(store_path)
+    if store_mod.is_sqlite(path):
+        # A committed edit can change tokens without changing the row count
+        # or the main database file. Scan the loaded records until SQLite
+        # checkpoints the WAL and the main file is usable as a cache key.
+        try:
+            if path.with_name(path.name + "-wal").stat().st_size:
+                return None
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return None
     try:
-        stat = Path(store_path).stat()
+        stat = path.stat()
     except OSError:
         return None
     return {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns, "count": len(records)}

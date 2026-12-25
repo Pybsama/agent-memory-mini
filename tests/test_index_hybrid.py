@@ -1,10 +1,13 @@
 """Index sidecar parity, invalidation, fallback and hybrid recall."""
 
 import json
+import sqlite3
+from contextlib import closing
 
 from agent_memory import Memory
 from agent_memory import index as index_mod
 from agent_memory import search as search_mod
+from agent_memory import store as store_mod
 
 
 def _records():
@@ -66,6 +69,25 @@ def test_index_sidecar_reused_and_invalidated(tmp_path):
     hits = search_mod.recall(records, "deploy", store_path=store)
     assert "d" in [r["id"] for r in hits]
     assert sidecar.read_bytes() != first
+
+
+def test_recall_sees_append_before_sqlite_checkpoint(tmp_path):
+    store = tmp_path / "notes.db"
+    note = store_mod.append(store, "deploy checklist")
+    store_mod.append(store, "other notes")
+    with closing(sqlite3.connect(store)) as reader:
+        reader.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        # A long-lived reader keeps the change in the WAL, leaving the
+        # main file's size, mtime and record count unchanged.
+        reader.execute("BEGIN")
+        reader.execute("SELECT count(*) FROM notes").fetchone()
+        initial = store_mod.load_all(store)
+        assert not search_mod.recall(initial, "canary", store_path=store)
+        assert index_mod.index_path(store).exists()
+        store_mod.update(store, note["id"], append_text="canary")
+        current = store_mod.load_all(store)
+        matches = search_mod.recall(current, "canary", store_path=store)
+        assert [row["id"] for row in matches] == [note["id"]]
 
 
 def test_corrupt_index_falls_back(tmp_path):
