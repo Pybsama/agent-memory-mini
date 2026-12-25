@@ -1680,6 +1680,12 @@ def _export_obsidian(args, records) -> int:
 
 
 def _export_records(args, records, out, columns) -> int:
+    if args.format == "txt":
+        for index, record in enumerate(records):
+            if index:
+                print(file=out)
+            print(record["text"], file=out)
+        return 0
     if args.format == "html":
         out.write(_render_export_html(records))
         return 0
@@ -4041,13 +4047,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser(
         "export",
-        help="Export notes as CSV, JSONL, JSON, Markdown, HTML, an Obsidian vault "
+        help="Export notes as CSV, JSONL, JSON, Markdown, HTML, plain text, an Obsidian vault "
         "directory or a handoff brief.",
     )
     p.add_argument(
         "--format",
-        choices=("csv", "jsonl", "json", "markdown", "html", "obsidian", "handoff"),
+        choices=("csv", "jsonl", "json", "markdown", "html", "obsidian", "handoff", "txt"),
         default="csv",
+        help="Output format (default csv). Use txt for note text separated by blank lines.",
     )
     p.add_argument(
         "--columns",
