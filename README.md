@@ -302,6 +302,7 @@ python -m agent_memory recall "login" --format markdown --out results.md
 # then an exact phrase, then more occurrences, then newest first)
 python -m agent_memory search "login bug"
 python -m agent_memory search "login" --session auth --tag bug --limit 5
+python -m agent_memory search "login" --session auth --tag bug --limit 5 --offset 5  # next page
 python -m agent_memory search "login" --days 7
 python -m agent_memory search "login" --after 2026-11-01 --before 2026-11-30
 python -m agent_memory search "login" --json   # one line, for scripts
@@ -926,7 +927,7 @@ and the selected output format stays unchanged.
 
 Like `recall` and `list`, `--days N` keeps notes timestamped at or after the current UTC time minus N days. A note exactly N days old qualifies. Future-dated notes also qualify and can take a place in the top `--limit` matches (default 10).
 
-Use `--after` and `--before` to set inclusive UTC dates (`YYYY-MM-DD`). For example, `--before` with today's UTC date excludes later days but still includes times later today. Search applies all date, `--session` and `--tag` filters before ranking and limiting the results.
+Use `--after` and `--before` to set inclusive UTC dates (`YYYY-MM-DD`). For example, `--before` with today's UTC date excludes later days but still includes times later today. Search applies all date, `--session` and `--tag` filters before ranking. Use `--offset N` to skip the first N ranked matches before applying `--limit`. The offset defaults to zero and must be non-negative. Paging past the last match returns `[]`.
 
 The default output is indented JSON like `recall`, and `--json` prints the same result on one line. When nothing matches, search prints a clear `No notes found matching ...` message and exits with code 0. With `--json` it prints `[]` instead, so scripts always get JSON. A blank query, an invalid date or a non-positive value for `--days` or `--limit` fails with a clear error and exit code 2.
 

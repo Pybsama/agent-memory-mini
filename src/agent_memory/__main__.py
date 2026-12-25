@@ -1139,6 +1139,9 @@ def cmd_search(args) -> int:
     if not _validate_limit(args.limit):
         print("error: --limit must be a positive integer", file=sys.stderr)
         return 2
+    if args.offset < 0:
+        print("error: --offset must be a non-negative integer", file=sys.stderr)
+        return 2
     if not args.query.strip():
         print("error: search query must not be empty", file=sys.stderr)
         return 2
@@ -1165,14 +1168,19 @@ def cmd_search(args) -> int:
         records = summary_mod.recent_records(records, args.days)
     records = summary_mod.filter_by_date(records, after, before)
     try:
-        results = search_mod.search_text(records, args.query, limit=args.limit, regex=args.regex)
+        results = search_mod.search_text(
+            records,
+            args.query,
+            limit=args.offset + args.limit,
+            regex=args.regex,
+        )
     except re.error as exc:
         print(f"error: invalid regex {args.query!r}: {exc}", file=sys.stderr)
         return 2
     if not results and not args.json:
         print(f"No notes found matching {args.query!r}.")
         return 0
-    _print_json(results, single_line=args.json)
+    _print_json(results[args.offset :], single_line=args.json)
     return 0
 
 
@@ -3835,6 +3843,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("search", help="Search note text, best match first.")
     p.add_argument("query", help="Words to search for in note text, ignoring case.")
     p.add_argument("--limit", type=int, default=10, help="Maximum notes to return (default: 10).")
+    p.add_argument(
+        "--offset",
+        type=int,
+        default=0,
+        help="Skip the first N matching notes before applying --limit, for paging.",
+    )
     p.add_argument(
         "--session",
         default=None,

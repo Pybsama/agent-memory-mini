@@ -2067,6 +2067,29 @@ def test_cli_search_date_filters_before_ranking_and_limit(tmp_path, fixed_utc_no
     assert main_mod.main(args) == 0
     result = json.loads(capsys.readouterr().out)
     assert [row["text"] for row in result] == ["login bug fixed", "bug at login"]
+    assert main_mod.main([*args, "--offset", "1"]) == 0
+    page = json.loads(capsys.readouterr().out)
+    assert [row["text"] for row in page] == ["bug at login", "login page"]
+
+
+def test_cli_search_offset_pages_regex_matches(tmp_path):
+    for text in ["fix fix fix", "fix", "fix fix"]:
+        _run(tmp_path, "remember", text)
+    args = ["search", "fix", "--regex", "--limit", "1"]
+    second = _run(tmp_path, *args, "--offset", "1", "--json")
+    assert second.returncode == 0, second.stderr
+    assert [row["text"] for row in json.loads(second.stdout)] == ["fix fix"]
+
+    end = _run(tmp_path, *args, "--offset", "3")
+    assert end.returncode == 0, end.stderr
+    assert json.loads(end.stdout) == []
+
+
+@pytest.mark.parametrize("offset", ["-1", "1.5"])
+def test_cli_search_rejects_invalid_offset(tmp_path, offset):
+    result = _run(tmp_path, "search", "login", "--offset", offset)
+    assert result.returncode == 2
+    assert "--offset" in result.stderr
 
 
 @pytest.mark.parametrize("days", ["0", "-1"])
