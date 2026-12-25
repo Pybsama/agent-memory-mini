@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `edit --append TEXT` adds a line to an existing note and can be combined with `--tags` (#381).
 - `tags --limit N` shows the first N tags after filtering by session and sorting (#378).
 
 ## [0.13.0] - 2026-12-25

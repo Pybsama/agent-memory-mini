@@ -1947,14 +1947,15 @@ def cmd_show(args) -> int:
 def cmd_edit(args) -> int:
     store_path = _store_path(args)
     passphrase = _passphrase_for(store_path)
-    if args.text is None and args.tags is None:
-        print("error: edit requires --text and/or --tags", file=sys.stderr)
+    if args.text is None and args.append is None and args.tags is None:
+        print("error: edit requires --text and/or --tags, or --append", file=sys.stderr)
         return 2
     try:
         record = store_mod.update(
             store_path,
             args.record_id,
             text=args.text,
+            append_text=args.append,
             tags=args.tags.split(",") if args.tags is not None else None,
             passphrase=passphrase,
         )
@@ -4069,7 +4070,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("edit", help="Update a note by id.")
     p.add_argument("record_id", help="Note ID or unique ID prefix.")
-    p.add_argument("--text", default=None, help="New note text.")
+    changes = p.add_mutually_exclusive_group()
+    changes.add_argument("--text", help="Replace note text.")
+    changes.add_argument("--append", help="Add text on a new line after the existing text.")
     p.add_argument("--tags", default=None, help="New tags, comma-separated (replaces old tags).")
     p.set_defaults(func=cmd_edit)
 

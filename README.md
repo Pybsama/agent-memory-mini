@@ -427,6 +427,8 @@ python -m agent_memory forget --session old
 python -m agent_memory forget --session old --yes
 # Update a note's text and/or tags by id (or unique prefix); id and timestamp are kept
 python -m agent_memory edit a1b2c3d4 --text "fixed login bug properly"
+# Append a line without replacing the original text
+python -m agent_memory edit a1b2c3d4 --append "verified in staging"
 python -m agent_memory edit a1b2 --tags bug,auth
 
 # Preview compacting notes dated before a date (changes nothing)

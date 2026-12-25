@@ -1455,6 +1455,49 @@ def test_cli_edit_unknown_id_fails(tmp_path):
     assert (tmp_path / "memory.jsonl").read_bytes() == before
 
 
+def test_cli_edit_append_keeps_existing_text_and_metadata(tmp_path):
+    saved = _run(tmp_path, "remember", "first line", "--session", "work", "--tags", "bug")
+    note = json.loads(saved.stdout)
+    result = _run(tmp_path, "edit", note["id"][:5], "--append", "more detail")
+    assert result.returncode == 0, result.stderr
+    updated = json.loads(result.stdout)
+    assert updated["text"] == "first line\nmore detail"
+    for key in ("id", "session", "timestamp", "tags"):
+        assert updated[key] == note[key]
+    assert updated["updated_at"]
+    second = _run(tmp_path, "edit", note["id"], "--append", "done", "--tags", "Done,Work")
+    assert second.returncode == 0, second.stderr
+    shown = json.loads(_run(tmp_path, "show", note["id"]).stdout)
+    assert shown == json.loads(second.stdout)
+    assert shown["text"] == "first line\nmore detail\ndone"
+    assert shown["tags"] == ["done", "work"]
+
+
+def test_cli_edit_append_rejects_invalid_input_without_writing(tmp_path):
+    note = json.loads(_run(tmp_path, "remember", "unchanged").stdout)
+    path = tmp_path / "memory.jsonl"
+    before = path.read_bytes()
+    for args, message in [
+        (["--append", ""], "empty"),
+        (["--append", "  ", "--tags", "new"], "empty"),
+        (["--append", "detail", "--text", "replacement"], "--text"),
+    ]:
+        result = _run(tmp_path, "edit", note["id"], *args)
+        assert result.returncode == 2
+        assert message in result.stderr
+        assert path.read_bytes() == before
+
+
+def test_edit_append_redacts_only_new_text_and_keeps_redaction_history(tmp_path):
+    path = tmp_path / "memory.jsonl"
+    note = {"id": "abcd1234", "text": "  first line  ", "redacted_secrets": ["github-token"]}
+    path.write_text(json.dumps(note) + "\n", encoding="utf-8")
+    updated = store_mod.update(path, note["id"], append_text="password=hunter2hunter2")
+    assert updated["text"].startswith("  first line  \n")
+    assert "hunter2hunter2" not in updated["text"]
+    assert set(updated["redacted_secrets"]) == {"github-token", "credential-assignment"}
+
+
 def test_cli_edit_requires_text_or_tags(tmp_path):
     saved = _run(tmp_path, "remember", "fixed login bug")
     assert saved.returncode == 0, saved.stderr

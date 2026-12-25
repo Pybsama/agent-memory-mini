@@ -580,11 +580,13 @@ def update(
     text: str | None = None,
     tags: list | None = None,
     passphrase: str | None = None,
+    *,
+    append_text: str | None = None,
 ) -> dict | None:
     """Update a note by id or unique id prefix. Returns the updated record.
 
-    Only the supplied fields change: `text` and/or `tags` are replaced,
-    while the id, timestamp and every other field are kept. The edit
+    Supply `text` to replace the note or `append_text` to add a line.
+    Either may be combined with `tags`. The edit
     stamps `updated_at` with the current time, which git sync uses to
     pick the newest version when the same note was edited on two
     machines. Returns None when no unique note matches. Raises
@@ -594,24 +596,38 @@ def update(
         return None
     if text is not None and not text.strip():
         raise ValueError("note text must not be empty")
-    records = load_all(store_path, passphrase=passphrase)
-    index = _find_record_index(records, record_id)
-    if index is None:
-        return None
-    record = dict(records[index])
-    if text is not None:
-        cleaned, kinds = secrets_mod.redact_text(text.strip())
-        record["text"] = cleaned
-        if kinds:
-            record["redacted_secrets"] = kinds
-        else:
-            record.pop("redacted_secrets", None)
-    if tags is not None:
-        record["tags"] = sorted({t.strip().lower() for t in tags if t.strip()})
-    record["updated_at"] = _now_iso()
-    records[index] = record
-    write_all(store_path, records, passphrase=passphrase)
-    return record
+    if append_text is not None:
+        if text is not None:
+            raise ValueError("cannot combine text and append_text")
+        if not append_text.strip():
+            raise ValueError("append text must not be empty")
+    with locking_mod.acquire(store_path):
+        records = load_all(store_path, passphrase=passphrase)
+        index = _find_record_index(records, record_id)
+        if index is None:
+            return None
+        record = dict(records[index])
+        if text is not None:
+            cleaned, kinds = secrets_mod.redact_text(text.strip())
+            record["text"] = cleaned
+            if kinds:
+                record["redacted_secrets"] = kinds
+            else:
+                record.pop("redacted_secrets", None)
+        elif append_text is not None:
+            cleaned, kinds = secrets_mod.redact_text(append_text.strip())
+            previous = record.get("text") or ""
+            record["text"] = f"{previous}\n{cleaned}" if previous else cleaned
+            if kinds:
+                record["redacted_secrets"] = sorted(
+                    set(record.get("redacted_secrets") or []) | set(kinds)
+                )
+        if tags is not None:
+            record["tags"] = sorted({t.strip().lower() for t in tags if t.strip()})
+        record["updated_at"] = _now_iso()
+        records[index] = record
+        _write_all(store_path, records, passphrase=passphrase)
+        return record
 
 
 def delete(store_path: Path, record_id: str, passphrase: str | None = None) -> bool:
