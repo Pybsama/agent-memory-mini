@@ -22,6 +22,25 @@ def _rec_at(text, when, tags=None):
     return rec
 
 
+def test_recall_min_score_before_recency_limit():
+    strong, weak = _rec("login bug"), _rec("login")
+    args = dict(sort="recency", limit=1, fuzzy=True)
+    assert search_mod.recall([strong, weak], "login bug", **args) == [weak]
+    assert search_mod.recall([strong, weak], "login bug", min_score=2, **args) == [strong]
+    assert search_mod.recall([strong, weak], "login bug", min_score=2.001, **args) == []
+
+
+def test_recall_min_score_includes_boundary_and_does_not_create_matches():
+    recs = [_rec("login"), _rec("other")]
+    scores = search_mod.bm25_scores(recs, ["login"])
+    now = datetime(2026, 11, 29, tzinfo=timezone.utc)
+    threshold = scores[0] + search_mod.recency_bonus(recs[0], now)
+    assert search_mod.recall(recs, "login", now=now, min_score=threshold) == recs[:1]
+    assert search_mod.recall(recs, "login", now=now, min_score=threshold + 1e-8) == []
+    assert search_mod.recall(recs, "login", now=now, min_score=0) == recs[:1]
+    assert search_mod.recall(recs, "", min_score=0.5) == []
+
+
 def test_recall_ranks_best_match_first():
     recs = [_rec("login bug fixed"), _rec("login page style"), _rec("database migration")]
     out = search_mod.recall(recs, "login bug")

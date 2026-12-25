@@ -57,6 +57,7 @@ import getpass
 import html
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -954,6 +955,9 @@ def _parse_date(value: str, flag: str) -> date | None:
 
 
 def cmd_recall(args) -> int:
+    if args.min_score is not None and (not math.isfinite(args.min_score) or args.min_score < 0):
+        print("error: --min-score must be a finite non-negative number", file=sys.stderr)
+        return 2
     if not _validate_limit(args.limit):
         print("error: --limit must be a positive integer", file=sys.stderr)
         return 2
@@ -1006,6 +1010,7 @@ def cmd_recall(args) -> int:
             hybrid=getattr(args, "hybrid", False),
             embed=getattr(args, "embed", False),
             include_superseded=getattr(args, "include_superseded", False),
+            min_score=args.min_score,
             store_path=(
                 _store_path(args)
                 if not (
@@ -1034,6 +1039,8 @@ def cmd_recall(args) -> int:
         if not getattr(args, "include_superseded", False):
             outdated = conflict_mod.superseded_ids(all_records)
             results = [r for r in results if str(r.get("id", "")).strip().lower() not in outdated]
+    if args.min_score is not None and not results:
+        print(f"No matching notes with score >= {args.min_score}.", file=sys.stderr)
     if args.format == "markdown":
         return _print_recall_text(_render_recall_markdown(results), out=args.out)
     if args.format == "csv":
@@ -3752,6 +3759,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--semantic",
         action="store_true",
         help="Rank by TF-IDF cosine similarity over stemmed terms, no model needed.",
+    )
+    p.add_argument(
+        "--min-score",
+        type=float,
+        help="Keep matches scoring at least this much before --limit (finite, non-negative).",
     )
     p.add_argument("--limit", type=int, default=5)
     p.add_argument(

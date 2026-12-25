@@ -51,6 +51,34 @@ def empty_store_dir(tmp_path, request):
     return tmp_path
 
 
+def test_cli_recall_min_score(tmp_path):
+    _run(tmp_path, "remember", "login bug")
+    _run(tmp_path, "remember", "login")
+    args = ("recall", "login bug", "--fuzzy", "--json")
+    default = _run(tmp_path, *args)
+    assert _run(tmp_path, *args, "--min-score", "0").stdout == default.stdout
+    result = _run(tmp_path, *args, "--min-score", "1.5")
+    assert result.returncode == 0 and not result.stderr
+    assert [r["text"] for r in json.loads(result.stdout)] == ["login bug"]
+
+
+@pytest.mark.parametrize("fmt", ["json", "jsonl", "csv", "markdown"])
+def test_cli_recall_min_score_no_matches(tmp_path, fmt):
+    _run(tmp_path, "remember", "login")
+    args = ("recall", "login", "--exact", "--format", fmt)
+    result = _run(tmp_path, *args, "--min-score", "1.1")
+    assert result.returncode == 0
+    assert "1.1" in result.stderr
+    assert result.stdout == _run(tmp_path, "recall", "absent", "--format", fmt).stdout
+
+
+@pytest.mark.parametrize("value", ["-1", "nan", "inf", "1e500", "bad"])
+def test_cli_recall_rejects_invalid_min_score(tmp_path, value):
+    result = _run(tmp_path, "recall", "login", "--min-score", value)
+    assert result.returncode == 2
+    assert "--min-score" in result.stderr and "Traceback" not in result.stderr
+
+
 def test_cli_recall_format_markdown(tmp_path):
     first = json.loads(
         _run(

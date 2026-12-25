@@ -530,12 +530,14 @@ def recall(
     store_path=None,
     include_superseded: bool = False,
     now: datetime | None = None,
+    min_score: float | None = None,
 ) -> list:
     """Return up to `limit` records.
 
     sort="score" (alias "relevance"): best BM25 score plus recency bonus
     first, newest first on ties (default).
     sort="recency": newest first, ignoring score.
+    min_score filters matches by their unrounded score before sorting and limiting.
     Keyword ranking is BM25 over `records` (term frequency, inverse
     document frequency and length normalisation), with a recency bonus on
     top: 2 points for a note from today, halving every 30 days. A keyword
@@ -672,7 +674,8 @@ def recall(
             score = bm25[i] + recency_bonus(r, now)
         else:
             score = 0
-        scored.append((score, i, r))
+        if min_score is None or score >= min_score:
+            scored.append((score, i, r))
     # Keep only matches when there is a query; empty query lists newest.
     if query_tokens or exact or regex or (embed and query.strip()):
         scored = [s for s in scored if s[0] > 0]
