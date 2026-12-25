@@ -57,6 +57,7 @@ import getpass
 import html
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -954,6 +955,9 @@ def _parse_date(value: str, flag: str) -> date | None:
 
 
 def cmd_recall(args) -> int:
+    if args.min_score is not None and (not math.isfinite(args.min_score) or args.min_score < 0):
+        print("error: --min-score must be a finite non-negative number", file=sys.stderr)
+        return 2
     if not _validate_limit(args.limit):
         print("error: --limit must be a positive integer", file=sys.stderr)
         return 2
@@ -1006,6 +1010,7 @@ def cmd_recall(args) -> int:
             hybrid=getattr(args, "hybrid", False),
             embed=getattr(args, "embed", False),
             include_superseded=getattr(args, "include_superseded", False),
+            min_score=args.min_score,
             store_path=(
                 _store_path(args)
                 if not (
@@ -1034,6 +1039,8 @@ def cmd_recall(args) -> int:
         if not getattr(args, "include_superseded", False):
             outdated = conflict_mod.superseded_ids(all_records)
             results = [r for r in results if str(r.get("id", "")).strip().lower() not in outdated]
+    if args.min_score is not None and not results:
+        print(f"No matching notes with score >= {args.min_score}.", file=sys.stderr)
     if args.format == "markdown":
         return _print_recall_text(_render_recall_markdown(results), out=args.out)
     if args.format == "csv":
@@ -1046,8 +1053,8 @@ def cmd_recall(args) -> int:
     return _print_json_out(results, single_line=args.json, out=args.out)
 
 
-def _render_recall_markdown(results: list) -> str:
-    """Render recall matches as Markdown sections, like export --format markdown."""
+def _render_recall_markdown(results: list, *, full_record: bool = False) -> str:
+    """Render Markdown notes, including additional stored fields for show."""
     if not results:
         return "No matching notes.\n"
     lines: list[str] = []
@@ -1059,6 +1066,9 @@ def _render_recall_markdown(results: list) -> str:
         lines.append(f"- Timestamp: {record.get('timestamp', '')}")
         lines.append(f"- Session: {record.get('session', '')}")
         lines.append(f"- Tags: {tags}")
+        if full_record:
+            for key in sorted(record.keys() - {"id", "timestamp", "session", "tags", "text"}):
+                lines.append(f"- {key}: {json.dumps(record[key], ensure_ascii=False)}")
         lines.append("")
         lines.append(f"{record.get('text', '')}")
         lines.append("")
@@ -1325,7 +1335,7 @@ def cmd_sessions(args) -> int:
         counts = dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
     elif args.sort == "name":
         counts = dict(sorted(counts.items(), key=lambda item: item[0]))
-    _print_json(counts)
+    _print_json(counts, single_line=args.json)
     return 0
 
 
@@ -1337,6 +1347,9 @@ def cmd_sessions_prune(args) -> int:
     named in the config file, if any, is the current session and is
     never pruned.
     """
+    if getattr(args, "json", False):
+        print("error: --json cannot be used with sessions prune", file=sys.stderr)
+        return 2
     if getattr(args, "sort", None):
         print("error: --sort cannot be used with sessions prune", file=sys.stderr)
         return 2
@@ -1419,6 +1432,9 @@ def cmd_tags(args) -> int:
 
 def cmd_sessions_rename(args) -> int:
     """Rename a session on every note; mirrors tags rename."""
+    if getattr(args, "json", False):
+        print("error: --json cannot be used with sessions rename", file=sys.stderr)
+        return 2
     old = (args.old_name or "").strip()
     new = (args.new_name or "").strip()
     if not old or not new:
@@ -1937,8 +1953,12 @@ def cmd_show(args) -> int:
     if record is None:
         print(f"error: no unique note with id {args.record_id!r}", file=sys.stderr)
         return 2
-    if getattr(args, "format", "json") == "text":
+    output_format = getattr(args, "format", "json")
+    if output_format == "text":
         print(record.get("text", ""))
+        return 0
+    if output_format == "markdown":
+        print(_render_recall_markdown([record], full_record=True), end="")
         return 0
     _print_json(record)
     return 0
@@ -3754,6 +3774,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Rank by TF-IDF cosine similarity over stemmed terms, no model needed.",
     )
+    p.add_argument(
+        "--min-score",
+        type=float,
+        help="Keep matches scoring at least this much before --limit (finite, non-negative).",
+    )
     p.add_argument("--limit", type=int, default=5)
     p.add_argument(
         "--session",
@@ -3943,6 +3968,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_stats)
 
     p = sub.add_parser("sessions", help="List sessions and their note counts.")
+    p.add_argument("--json", action="store_true", help="Print the session counts on one JSON line.")
     p.add_argument(
         "--sort",
         choices=("count", "name"),
@@ -4062,9 +4088,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("record_id", help="Note ID or unique ID prefix.")
     p.add_argument(
         "--format",
-        choices=("json", "text"),
+        choices=("json", "text", "markdown"),
         default="json",
-        help="Print the full record as JSON (default) or just the note text.",
+        help="Print the full record as JSON (default) or Markdown, or just the note text.",
     )
     p.set_defaults(func=cmd_show)
 

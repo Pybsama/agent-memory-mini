@@ -153,6 +153,9 @@ python -m agent_memory show a1b2c3d4
 python -m agent_memory show a1b2c3d4 --format text
 # fixed login bug
 
+# Print the note and its metadata as Markdown
+python -m agent_memory show a1b2c3d4 --format markdown
+
 # Read a note from standard input, from a UTF-8 file, or assign a UTC date.
 # --from-file works the same on Windows; a missing or empty file, or giving
 # both a text argument and --from-file, fails with exit code 2.
@@ -250,6 +253,7 @@ python -m agent_memory list --sort title
 python -m agent_memory sessions
 python -m agent_memory sessions --sort count   # most notes first, ties by name
 python -m agent_memory sessions --sort name    # alphabetical
+python -m agent_memory sessions --json         # same counts on one line, for scripts
 python -m agent_memory sessions rename work office   # move every note in one session
 
 # Prune stale sessions: preview first, then confirm with --yes
@@ -276,6 +280,7 @@ python -m agent_memory recall "login" --days 7
 # Sort recall by BM25 relevance (the default) or by recency,
 # or filter by an inclusive UTC date range
 python -m agent_memory recall "login rate limit" --sort relevance
+python -m agent_memory recall "login" --min-score 0.5
 python -m agent_memory recall "login" --sort recency
 python -m agent_memory recall "login" --after 2026-11-01 --before 2026-11-30
 
@@ -908,6 +913,12 @@ It uses the same store as the CLI: pass `--store PATH` before `tui`, or set `AGE
 **Store.** Default `.agent-memory/memory.jsonl` in the current directory. Override with `--store PATH`, `AGENT_MEMORY_STORE`, a workspace, or the config file (see above). Each record has `id`, `timestamp`, `session`, `text`, `tags`. See [STORE.md](STORE.md) for the full file format. `init --force` without `--yes` only previews how many notes would be cleared; add `--yes` to clear them. Plain `init` never deletes notes.
 
 **List date range.** `--after` and `--before` include their boundary dates, using each note's UTC day. Use either flag alone or both together; they combine with the other filters before `--limit` and `--reverse`.
+
+**Minimum score.** Use `recall "login" --min-score 0.5` to keep matches scoring at least 0.5.
+The threshold must be finite and non-negative. Scores depend on the search mode.
+Filtering happens before `--limit`, even with `--sort recency`. With `--graph`, only
+qualifying matches seed the expansion. If none qualify, a message goes to stderr
+and the selected output format stays unchanged.
 
 **Recall.** By default (`--sort score`, alias `--sort relevance`), notes rank by BM25 over the notes being searched (after any session, tag or date filters): repeated query words saturate instead of counting without limit, rare query words weigh more than common ones, and long notes are normalised down, so a note matching every query word beats one repeating a single word and a short matching note beats a long one with the same matches. A recency bonus stays on top of the BM25 score (2 points for a note from today, halving every 30 days), so a recent note can still outrank an older one; ties break newest first, and `--sort recency` ignores the score and sorts by time only. A query word of 3 or more letters also matches a word it starts, so `log` finds `login`, `logout` and `logs`, while a shorter word such as `lo` must match exactly; at an equal score an exact match ranks above a prefix match. With `--exact`, the whole query must appear in the note text, ignoring case but preserving punctuation and whitespace. Tags do not count as phrase matches. Exact matches have equal scores and appear newest first with every `--sort` mode; an empty query lists newest notes. With `--fuzzy`, each query word scores 1 when it matches a word in the text or tags exactly or with a small typo (one edit, or two edits for words of 6 or more letters, where an insert, delete, substitute or swapped pair of letters each count as one edit; words shorter than 3 letters must match exactly). With `--regex`, the query is a regular expression searched over note text only, ignoring case; tags do not count, matches have equal scores and appear newest first, and an invalid pattern fails with a clear error and exit code 2. `--exact`, `--fuzzy` and `--regex` cannot be combined. All existing filters and `--limit` still apply. With `--format markdown`, matches print as Markdown sections like `export --format markdown` (a heading per note with its timestamp, session, tags and full text); when nothing matches it prints `No matching notes.` and exits 0. `--json` keeps single-line JSON and cannot be combined with `--format markdown`. `--out` writes the chosen format (JSON or Markdown) to a file as well as printing it. No embeddings, no LLM, so results are explainable and offline.
 
