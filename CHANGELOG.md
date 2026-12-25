@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `recall --offset N` skips the first N ranked matches before applying `--limit` for paging (#407).
 - `recall --min-score N` filters out weak matches before applying the result limit (#380).
 - `show <id> --format markdown` prints one note with its full metadata (#379).
 - `tags --limit N` shows the first N tags after filtering by session and sorting (#378).

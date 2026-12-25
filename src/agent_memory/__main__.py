@@ -961,6 +961,9 @@ def cmd_recall(args) -> int:
     if not _validate_limit(args.limit):
         print("error: --limit must be a positive integer", file=sys.stderr)
         return 2
+    if args.offset < 0:
+        print("error: --offset must be a non-negative integer", file=sys.stderr)
+        return 2
     if args.days is not None and args.days < 1:
         print("error: --days must be a positive integer", file=sys.stderr)
         return 2
@@ -998,10 +1001,10 @@ def cmd_recall(args) -> int:
         print(f"error: --json cannot be combined with --format {args.format}", file=sys.stderr)
         return 2
     try:
-        results = search_mod.recall(
+        matches = search_mod.recall(
             records,
             args.query,
-            limit=args.limit,
+            limit=args.offset + args.limit,
             sort=args.sort,
             exact=args.exact,
             fuzzy=args.fuzzy,
@@ -1031,7 +1034,8 @@ def cmd_recall(args) -> int:
     except embeddings_mod.EmbeddingsUnavailable as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    if getattr(args, "graph", False):
+    results = matches[args.offset :] if args.offset else matches
+    if getattr(args, "graph", False) and results:
         all_records = store_mod.load_all(
             _store_path(args), passphrase=_passphrase_for(_store_path(args))
         )
@@ -1039,7 +1043,7 @@ def cmd_recall(args) -> int:
         if not getattr(args, "include_superseded", False):
             outdated = conflict_mod.superseded_ids(all_records)
             results = [r for r in results if str(r.get("id", "")).strip().lower() not in outdated]
-    if args.min_score is not None and not results:
+    if args.min_score is not None and not matches:
         print(f"No matching notes with score >= {args.min_score}.", file=sys.stderr)
     if args.format == "markdown":
         return _print_recall_text(_render_recall_markdown(results), out=args.out)
@@ -3780,6 +3784,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Keep matches scoring at least this much before --limit (finite, non-negative).",
     )
     p.add_argument("--limit", type=int, default=5)
+    p.add_argument(
+        "--offset",
+        type=int,
+        default=0,
+        metavar="N",
+        help="Skip N ranked matches before applying --limit (default 0).",
+    )
     p.add_argument(
         "--session",
         default=None,

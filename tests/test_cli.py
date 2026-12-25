@@ -1630,6 +1630,51 @@ def test_cli_list_offset_negative_fails(tmp_path):
     assert "--offset must be a non-negative integer" in r.stderr
 
 
+def test_cli_recall_offset_pages_ranked_matches(tmp_path):
+    for text in ("login once", "login login twice", "another login", "login again"):
+        saved = _run(tmp_path, "remember", text)
+        assert saved.returncode == 0, saved.stderr
+
+    def page(*args):
+        result = _run(tmp_path, "recall", "login", *args)
+        assert result.returncode == 0, result.stderr
+        return [r["id"] for r in json.loads(result.stdout)]
+
+    full = page()
+    assert len(full) == 4
+    assert page("--limit", "2", "--offset", "0") == full[:2]
+    assert page("--limit", "2", "--offset", "2") == full[2:]
+    assert page("--offset", "4", "--json") == []
+    recent = page("--sort", "recency")
+    assert page("--sort", "recency", "--offset", "1", "--limit", "2") == recent[1:3]
+
+
+def test_cli_recall_offset_before_graph_expansion(tmp_path):
+    neighbor = json.loads(_run(tmp_path, "remember", "context").stdout)
+    _run(tmp_path, "remember", "login one", "--date", "2026-01-01", "--link", neighbor["id"])
+    _run(tmp_path, "remember", "login two", "--date", "2026-01-02")
+    args = ("recall", "login", "--exact", "--min-score", "0.5", "--limit", "1", "--graph")
+
+    first = _run(tmp_path, *args)
+    assert [r["text"] for r in json.loads(first.stdout)] == ["login two"]
+    second = _run(tmp_path, *args, "--offset", "1")
+    assert [r["text"] for r in json.loads(second.stdout)] == ["login one", "context"]
+
+    # A page can be empty even when earlier matches cleared the threshold.
+    past = _run(tmp_path, *args, "--offset", "2")
+    assert past.returncode == 0 and json.loads(past.stdout) == [] and not past.stderr
+
+
+@pytest.mark.parametrize("bad", ["-1", "abc", "1.5"])
+def test_cli_recall_offset_invalid(tmp_path, bad):
+    result = _run(tmp_path, "recall", "login", "--offset", bad)
+    assert result.returncode == 2
+    if bad == "-1":
+        assert "--offset must be a non-negative integer" in result.stderr
+    else:
+        assert "argument --offset:" in result.stderr and bad in result.stderr
+
+
 @pytest.mark.parametrize("days", ["0", "-1"])
 def test_cli_list_rejects_non_positive_days(tmp_path, days):
     result = _run(tmp_path, "list", "--days", days)
