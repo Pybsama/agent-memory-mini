@@ -352,7 +352,6 @@ python -m agent_memory import notes.md --format markdown
 # Import plain text notes separated by blank lines (multiline notes supported).
 # Notes use the default session and empty tags; explicit --format txt is required
 # (without it, .txt files are still read as JSONL).
-# Note: `export --format txt` is not yet implemented.
 python -m agent_memory import notes.txt --format txt
 # Preview how many notes would import and which lines would be skipped, without writing
 python -m agent_memory import notes.jsonl --dry-run
@@ -364,6 +363,9 @@ python -m agent_memory export --tag auth --out auth-tagged.csv
 # Export a standalone HTML page to view or share in a browser
 # (note text, tags and titles are HTML-escaped)
 python -m agent_memory export --format html --out notes.html
+
+# Export readable plain text (note text separated by one blank line, no metadata)
+python -m agent_memory export --format txt --out notes.txt
 
 # Export a markdown handoff brief for the next agent session
 python -m agent_memory export --format handoff --out HANDOFF.md
@@ -993,6 +995,8 @@ agent-memory resolve login.rate_limit --at 2026-12-12 --scope mobile --explain
 **Markdown notes.** `export --format markdown` prints one section per note with its ID, timestamp, session, tags and full text. It supports the same `--session`, `--tag`, `--tags`, `--days`, `--after`, `--before` and `--out` options as other exports. When no notes match, it prints `No notes to export.`
 
 **HTML export.** `export --format html` writes a valid, standalone HTML document (inline styles, no external assets) with one section per note: title where a note has one, otherwise its ID, plus timestamp, session, tags and full text. All note content is HTML-escaped, so stored markup cannot break or inject into the page. It supports the same filters and `--out` as the other export formats, and an empty store still produces a valid page saying there are no notes to export.
+
+**Plain text export.** `export --format txt` writes the selected notes in order, with a blank line between notes. It preserves line breaks and omits metadata. An empty selection writes nothing. Use JSONL for backups because `import --format txt` treats blank lines within a note as note boundaries.
 
 ## Why use it: agent handoff in 30 seconds
 
