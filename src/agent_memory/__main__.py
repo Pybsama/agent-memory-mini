@@ -1684,6 +1684,12 @@ def _export_obsidian(args, records) -> int:
 
 
 def _export_records(args, records, out, columns) -> int:
+    if args.format == "txt":
+        for index, record in enumerate(records):
+            if index:
+                print(file=out)
+            print(record["text"], file=out)
+        return 0
     if args.format == "html":
         out.write(_render_export_html(records))
         return 0
@@ -2693,11 +2699,17 @@ def cmd_workspace_list(args) -> int:
     names = sorted(config["workspaces"])
     if workspaces_mod.DEFAULT_WORKSPACE not in names:
         names = [workspaces_mod.DEFAULT_WORKSPACE, *names]
+    rows = []
     for name in names:
         entry = config["workspaces"].get(name)
         store = entry["store"] if entry else str(DEFAULT_STORE)
-        marker = "*" if name == current else " "
-        print(f"{marker} {name} ({store})")
+        rows.append({"name": name, "store": store, "current": name == current})
+    if args.json:
+        print(json.dumps(rows, ensure_ascii=False))
+        return 0
+    for row in rows:
+        marker = "*" if row["current"] else " "
+        print(f"{marker} {row['name']} ({row['store']})")
     return 0
 
 
@@ -4052,13 +4064,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser(
         "export",
-        help="Export notes as CSV, JSONL, JSON, Markdown, HTML, an Obsidian vault "
+        help="Export notes as CSV, JSONL, JSON, Markdown, HTML, plain text, an Obsidian vault "
         "directory or a handoff brief.",
     )
     p.add_argument(
         "--format",
-        choices=("csv", "jsonl", "json", "markdown", "html", "obsidian", "handoff"),
+        choices=("csv", "jsonl", "json", "markdown", "html", "obsidian", "handoff", "txt"),
         default="csv",
+        help="Output format (default csv). Use txt for note text separated by blank lines.",
     )
     p.add_argument(
         "--columns",
@@ -4336,6 +4349,11 @@ def build_parser() -> argparse.ArgumentParser:
     wp.set_defaults(func=cmd_workspace_use)
 
     wp = ws.add_parser("list", help="List workspaces, marking the current one with *.")
+    wp.add_argument(
+        "--json",
+        action="store_true",
+        help="Print the workspaces as a single-line JSON array of name, store and current.",
+    )
     wp.set_defaults(func=cmd_workspace_list)
 
     wp = ws.add_parser("current", help="Print the current workspace and its store path.")

@@ -166,6 +166,29 @@ def test_cli_workspace_list_empty_shows_default_marked(tmp_path):
     assert result.stdout == f"* default ({default_store})\n"
 
 
+def test_cli_workspace_list_json_empty_and_populated(tmp_path):
+    default_store = str(Path(".agent-memory") / "memory.jsonl")
+    result = _run_ws(tmp_path, "workspace", "list", "--json")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.count("\n") == 1
+    assert json.loads(result.stdout) == [
+        {"name": "default", "store": default_store, "current": True}
+    ]
+
+    proj_store = tmp_path / "proj" / "memory.jsonl"
+    assert (
+        _run_ws(tmp_path, "workspace", "add", "myproject", "--store", str(proj_store)).returncode
+        == 0
+    )
+    assert _run_ws(tmp_path, "workspace", "use", "myproject").returncode == 0
+    result = _run_ws(tmp_path, "workspace", "list", "--json")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [
+        {"name": "default", "store": default_store, "current": False},
+        {"name": "myproject", "store": str(proj_store), "current": True},
+    ]
+
+
 def test_cli_workspace_requires_subcommand(tmp_path):
     result = _run_ws(tmp_path, "workspace")
     assert result.returncode == 2

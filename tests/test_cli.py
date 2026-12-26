@@ -2323,6 +2323,46 @@ def test_cli_export_json(tmp_path):
     assert json.loads(out.read_text(encoding="utf-8")) == expected
 
 
+def test_cli_export_txt_preserves_text_and_order(tmp_path):
+    notes = ["café\nsecond line", "next note\n\nsecond paragraph"]
+    for note in notes:
+        saved = _run(tmp_path, "remember", note, "--session", "work", "--tags", "review")
+        assert saved.returncode == 0, saved.stderr
+
+    result = _run(tmp_path, "export", "--format", "txt")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "\n\n".join(notes) + "\n"
+
+
+def test_cli_export_txt_filtered_file_and_import(tmp_path):
+    for text, session in [("one\ntwo", "work"), ("omit", "home"), ("three", "work")]:
+        saved = _run(tmp_path, "remember", text, "--session", session)
+        assert saved.returncode == 0, saved.stderr
+
+    path = tmp_path / "notes.txt"
+    result = _run(tmp_path, "export", "--format", "txt", "--session", "work", "--out", str(path))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert path.read_text(encoding="utf-8") == "one\ntwo\n\nthree\n"
+
+    target = tmp_path / "copy.jsonl"
+    restored = _run(tmp_path, "import", str(path), "--format", "txt", store_path=target)
+    assert restored.returncode == 0, restored.stderr
+    assert [note["text"] for note in store_mod.load_all(target)] == ["one\ntwo", "three"]
+
+
+def test_cli_export_txt_empty(tmp_path):
+    result = _run(tmp_path, "export", "--format", "txt")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+
+
+def test_cli_export_rejects_unknown_format(tmp_path):
+    result = _run(tmp_path, "export", "--format", "unknown")
+    assert result.returncode == 2
+    assert "invalid choice" in result.stderr and "txt" in result.stderr
+
+
 def test_cli_export_markdown_contains_note_metadata_and_text(tmp_path):
     saved = _run(
         tmp_path, "remember", "first line\nsecond line", "--session", "work", "--tags", "bug,auth"
