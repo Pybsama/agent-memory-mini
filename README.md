@@ -418,6 +418,9 @@ python -m agent_memory export --format handoff --days 30 --out HANDOFF.md
 python -m agent_memory export --columns text,tags --out slim-notes.csv
 # Export only notes having every listed tag
 python -m agent_memory export --tags bug,auth --out bug-auth.csv
+# Order exported notes by date (oldest first) or alphabetically by title;
+# without --sort they keep the order they have in the store
+python -m agent_memory export --sort title --out by-title.csv
 
 # Counts only, no invented content
 python -m agent_memory summary --days 7
