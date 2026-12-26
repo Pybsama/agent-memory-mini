@@ -826,6 +826,8 @@ agent-memory workspace use myproject
 agent-memory workspace list
 #   default (.agent-memory/memory.jsonl)
 # * myproject (/home/user/projects/myproject/.agent-memory/memory.jsonl)
+agent-memory workspace list --json
+# [{"name": "default", "store": ".agent-memory/memory.jsonl", "current": false}, {"name": "myproject", "store": "/home/user/projects/myproject/.agent-memory/memory.jsonl", "current": true}]
 agent-memory workspace current
 # myproject (store: /home/user/projects/myproject/.agent-memory/memory.jsonl)
 agent-memory workspace current --json
