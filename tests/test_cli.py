@@ -2859,6 +2859,27 @@ def test_cli_summary_format_markdown_empty_store(empty_store_dir):
     assert "## By tag\n\n- none" in r.stdout
 
 
+def test_cli_summary_format_csv_preserves_counts_and_quotes_names(tmp_path):
+    _run(tmp_path, "remember", "a", "--session", "ops,review", "--tags", "bug")
+    _run(tmp_path, "remember", "b", "--session", "other", "--tags", "release")
+    output = tmp_path / "reports" / "summary.csv"
+    result = _run(
+        tmp_path, "summary", "--session", "ops,review", "--format", "csv", "--out", str(output)
+    )
+    assert result.returncode == 0, result.stderr
+    assert output.read_text(encoding="utf-8") == result.stdout
+    rows = list(csv.DictReader(io.StringIO(result.stdout)))
+    assert {"section": "total", "name": "total", "count": "1"} in rows
+    assert {"section": "by_session", "name": "ops,review", "count": "1"} in rows
+    assert {"section": "by_tag", "name": "bug", "count": "1"} in rows
+    assert any(row["section"] == "by_day" and row["count"] == "1" for row in rows)
+
+    for flag in ("--smart", "--json"):
+        invalid = _run(tmp_path, "summary", "--format", "csv", flag)
+        assert invalid.returncode == 2 and "cannot be combined" in invalid.stderr
+        assert invalid.stdout == ""
+
+
 def test_cli_summary_format_invalid(tmp_path):
     r = _run(tmp_path, "summary", "--format", "xml")
     assert r.returncode == 2
