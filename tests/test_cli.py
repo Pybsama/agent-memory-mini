@@ -37,6 +37,22 @@ def _run(tmp_path, *args, store_path=None, input_text=None, extra_env=None):
     )
 
 
+def test_cli_edit_quiet_saves_without_printing(tmp_path):
+    note = json.loads(_run(tmp_path, "remember", "before").stdout)
+    result = _run(tmp_path, "edit", note["id"], "--text", "after", "--quiet")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    regular = _run(tmp_path, "edit", note["id"], "--append", "another line")
+    assert json.loads(regular.stdout)["text"] == "after\nanother line"
+
+    store = tmp_path / "memory.jsonl"
+    before = store.read_bytes()
+    invalid = _run(tmp_path, "edit", note["id"], "--quiet")
+    assert invalid.returncode == 2
+    assert "edit requires" in invalid.stderr
+    assert store.read_bytes() == before
+
+
 def test_cli_version_without_subcommand(tmp_path):
     result = _run(tmp_path, "--version")
     assert result.returncode == 0, result.stderr

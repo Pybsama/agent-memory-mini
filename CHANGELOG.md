@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `edit --quiet` updates the note without printing the result.
+
 - One-command setup: `agent-memory start` creates the store,
   detects and configures MCP clients (Claude Code, Cursor, VS Code,
   Codex), installs the auto-capture hooks, and saves one welcome
