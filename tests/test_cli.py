@@ -4795,3 +4795,68 @@ def test_cli_list_tags_any_combines_with_days_reverse_limit_and_json(tmp_path):
     assert r.returncode == 0, r.stderr
     rows = json.loads(r.stdout)
     assert len(rows) == 1 and rows[0]["text"] == "old note"
+
+
+@pytest.mark.parametrize(
+    "target", [("--session", "old"), ("--tag", "old"), ("--before", "2026-01-02")]
+)
+def test_forget_json_previews_and_deletes_bulk_matches(tmp_path, target):
+    assert (
+        _run(
+            tmp_path,
+            "remember",
+            "delete me",
+            "--session",
+            "old",
+            "--tags",
+            "old",
+            "--date",
+            "2026-01-01",
+        ).returncode
+        == 0
+    )
+    assert _run(tmp_path, "remember", "keep me", "--date", "2026-01-03").returncode == 0
+
+    preview = _run(tmp_path, "forget", *target, "--format", "json")
+    assert preview.returncode == 0, preview.stderr
+    assert json.loads(preview.stdout) == {"matched": 1, "deleted": 0, "dry_run": True}
+
+    deleted = _run(tmp_path, "forget", *target, "--yes", "--format", "json")
+    assert deleted.returncode == 0, deleted.stderr
+    assert json.loads(deleted.stdout) == {"matched": 1, "deleted": 1, "dry_run": False}
+    listed = _run(tmp_path, "list")
+    assert [note["text"] for note in json.loads(listed.stdout)] == ["keep me"]
+
+
+def test_forget_json_by_id_and_invalid_format(tmp_path):
+    saved = _run(tmp_path, "remember", "delete me")
+    assert saved.returncode == 0, saved.stderr
+    note_id = json.loads(saved.stdout)["id"]
+
+    invalid = _run(tmp_path, "forget", note_id, "--format", "csv")
+    assert invalid.returncode == 2
+    assert "invalid choice" in invalid.stderr
+
+    conflict = _run(
+        tmp_path,
+        "forget",
+        note_id,
+        "--session",
+        "default",
+        "--tag",
+        "old",
+        "--yes",
+        "--format",
+        "json",
+    )
+    assert (conflict.returncode, conflict.stdout) == (2, "")
+
+    preview = _run(tmp_path, "forget", note_id, "--dry-run", "--format", "json")
+    assert preview.returncode == 0, preview.stderr
+    assert json.loads(preview.stdout) == {"matched": 1, "deleted": 0, "dry_run": True}
+
+    deleted = _run(tmp_path, "forget", note_id, "--format", "json")
+    assert deleted.returncode == 0, deleted.stderr
+    assert json.loads(deleted.stdout) == {"matched": 1, "deleted": 1, "dry_run": False}
+    missing = _run(tmp_path, "forget", note_id, "--dry-run", "--format", "json")
+    assert (missing.returncode, missing.stdout) == (2, "")

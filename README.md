@@ -464,6 +464,8 @@ python -m agent_memory forget --tag old
 
 # Delete every note carrying a tag
 python -m agent_memory forget --tag old --yes
+# Get matched, deleted and dry_run in a single JSON object
+python -m agent_memory forget --tag old --yes --format json
 
 # Preview a note by unique ID prefix without deleting it
 python -m agent_memory forget a1b2 --dry-run
