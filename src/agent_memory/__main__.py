@@ -584,7 +584,8 @@ def cmd_remember(args) -> int:
         _maybe_commit_store(
             _store_path(args), f"remember {record['id']}: {_short_text(record['text'])}"
         )
-    _print_json(record)
+    if not args.quiet:
+        _print_json(record)
     return 0
 
 
@@ -3795,6 +3796,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Link this note to another note (id or unique prefix) in the "
         "memory graph. Repeatable.",
     )
+    p.add_argument("--quiet", action="store_true", help="Do not print the saved note.")
     p.set_defaults(func=cmd_remember)
 
     p = sub.add_parser(

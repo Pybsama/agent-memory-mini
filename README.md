@@ -154,6 +154,7 @@ agent-memory ask "what did the supervisor say"
 # Secrets are redacted before save: api_key = ..., bearer tokens, URL
 # credentials, known token shapes and high-entropy values are stored as
 # [REDACTED] on every write path (CLI, API, MCP, hooks, import, edit).
+python -m agent_memory remember "note for later" --quiet  # save without printing the note
 # The record lists the kinds in redacted_secrets, never the values.
 # AGENT_MEMORY_REDACT_SECRETS=0 opts out; scan-secrets audits old notes.
 # {"id": "a1b2c3d4", "timestamp": "...", "session": "default",
