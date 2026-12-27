@@ -683,7 +683,12 @@ def cmd_resolve(args) -> int:
     result = resolve_mod.resolve(
         records, args.policy_key, at=at, scope=args.scope, as_of=as_of, explanation=explanation
     )
-    if explanation is None:
+    if args.value_only:
+        if result["status"] != "resolved":
+            print(f"error: resolve returned {result['status']}", file=sys.stderr)
+            return 1
+        print(result["value"])
+    elif explanation is None:
         _print_json(result)
     else:
         print("\n".join(explanation))
@@ -3866,7 +3871,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Knowledge cutoff: only evidence recorded by this time counts.",
     )
-    p.add_argument("--explain", action="store_true", help="Explain the chosen and skipped notes.")
+    resolve_output = p.add_mutually_exclusive_group()
+    resolve_output.add_argument(
+        "--explain", action="store_true", help="Explain the chosen and skipped notes."
+    )
+    resolve_output.add_argument(
+        "--value-only", action="store_true", help="Print only the resolved value."
+    )
     p.set_defaults(func=cmd_resolve)
     p = sub.add_parser(
         "conflicts",

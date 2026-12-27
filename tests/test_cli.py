@@ -4795,3 +4795,29 @@ def test_cli_list_tags_any_combines_with_days_reverse_limit_and_json(tmp_path):
     assert r.returncode == 0, r.stderr
     rows = json.loads(r.stdout)
     assert len(rows) == 1 and rows[0]["text"] == "old note"
+
+
+def test_resolve_value_only_prints_a_unique_value_without_json(tmp_path):
+    value = "Keep retries low\nMaximum: 3"
+    result = _run(
+        tmp_path, "remember", value, "--policy-key", "retry.max", "--effective-from", "2026-01-01"
+    )
+    assert result.returncode == 0, result.stderr
+
+    normal = _run(tmp_path, "resolve", "retry.max")
+    assert json.loads(normal.stdout)["value"] == value
+
+    result = _run(tmp_path, "resolve", "retry.max", "--value-only")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == value + "\n"
+
+
+def test_resolve_value_only_reports_missing_values_and_conflicting_options(tmp_path):
+    missing = _run(tmp_path, "resolve", "missing", "--value-only")
+    assert (missing.returncode, missing.stdout) == (1, "")
+    assert "insufficient_evidence" in missing.stderr
+
+    invalid = _run(tmp_path, "resolve", "missing", "--value-only", "--explain")
+    assert (invalid.returncode, invalid.stdout) == (2, "")
+    assert "--explain" in invalid.stderr and "--value-only" in invalid.stderr
+    assert not (tmp_path / "memory.jsonl").exists()
