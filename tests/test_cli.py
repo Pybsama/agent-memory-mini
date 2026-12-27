@@ -37,6 +37,23 @@ def _run(tmp_path, *args, store_path=None, input_text=None, extra_env=None):
     )
 
 
+def test_cli_export_limit_applies_after_selection(tmp_path):
+    for text, tag in [("ignore", "other"), ("one", "keep"), ("two", "keep")]:
+        assert _run(tmp_path, "remember", text, "--tags", tag).returncode == 0
+    args = ("export", "--format", "json", "--tag", "keep")
+    regular = _run(tmp_path, *args)
+    assert [note["text"] for note in json.loads(regular.stdout)] == ["one", "two"]
+    limited = _run(tmp_path, *args, "--limit", "1")
+    assert limited.returncode == 0, limited.stderr
+    assert [note["text"] for note in json.loads(limited.stdout)] == ["one"]
+    out = tmp_path / "export.json"
+    out.write_text("keep me", encoding="utf-8")
+    invalid = _run(tmp_path, *args, "--limit", "-1", "--out", str(out))
+    assert invalid.returncode == 2
+    assert "positive integer" in invalid.stderr
+    assert out.read_text(encoding="utf-8") == "keep me"
+
+
 def test_cli_version_without_subcommand(tmp_path):
     result = _run(tmp_path, "--version")
     assert result.returncode == 0, result.stderr
