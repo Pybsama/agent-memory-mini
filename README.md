@@ -88,6 +88,7 @@ python -m agent_memory backup --verify --out snapshots/memory.jsonl
 
 # List backups by modification time, newest first, with UTC dates and sizes
 python -m agent_memory backup --list  # same listing, read-only, creates nothing
+python -m agent_memory backups --json  # a JSON array with name, modified_at and size_bytes
 python -m agent_memory backups
 
 # Preview cleanup by file modification time, then confirm deletion
