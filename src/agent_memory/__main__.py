@@ -1938,6 +1938,10 @@ def _csv_records(reader, columns, *, notion: bool = False):
 def cmd_import(args) -> int:
     """Import CSV, JSONL, Markdown or plain text notes, or preview counts."""
     dry_run = bool(getattr(args, "dry_run", False))
+    session = args.session.strip() if args.session is not None else None
+    if session == "":
+        print("error: --session must not be empty", file=sys.stderr)
+        return 2
     store_path = _store_path(args)
     input_path = Path(args.file)
     if not input_path.exists():
@@ -1981,7 +1985,7 @@ def cmd_import(args) -> int:
                 store_path,
                 value["text"],
                 tags=value.get("tags") or [],
-                session=value.get("session") or "default",
+                session=session or value.get("session") or "default",
                 passphrase=passphrase,
             )
         imported += 1
@@ -4289,6 +4293,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Validate the file and preview counts without writing to the store.",
     )
+    p.add_argument("--session", help="Write every imported note to this session.")
     p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("show", aliases=["open"], help="Print one note (alias: open).")
