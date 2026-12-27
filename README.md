@@ -342,6 +342,7 @@ python -m agent_memory recall "login" --format markdown --out results.md
 python -m agent_memory search "login bug"
 python -m agent_memory search "login" --session auth --tag bug --limit 5
 python -m agent_memory search "login" --session auth --tag bug --limit 5 --offset 5  # next page
+python -m agent_memory search "login" --sort title  # sort before limiting or paging
 python -m agent_memory search "login" --days 7
 python -m agent_memory search "login" --after 2026-11-01 --before 2026-11-30
 python -m agent_memory search "login" --json   # one line, for scripts

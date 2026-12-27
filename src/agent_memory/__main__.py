@@ -1222,7 +1222,7 @@ def cmd_search(args) -> int:
         results = search_mod.search_text(
             records,
             args.query,
-            limit=args.offset + args.limit,
+            limit=args.offset + args.limit if args.sort == "relevance" else len(records),
             regex=args.regex,
         )
     except re.error as exc:
@@ -1231,7 +1231,12 @@ def cmd_search(args) -> int:
     if not results and not args.json:
         print(f"No notes found matching {args.query!r}.")
         return 0
-    _print_json(results[args.offset :], single_line=args.json)
+    if args.sort == "title":
+        results.sort(key=_note_title_key)
+    elif args.sort == "newest":
+        stored_order = {id(record): index for index, record in enumerate(records)}
+        results.sort(key=lambda record: stored_order[id(record)], reverse=True)
+    _print_json(results[args.offset : args.offset + args.limit], single_line=args.json)
     return 0
 
 
@@ -4040,6 +4045,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Treat the query as a regular expression over note text, ignoring case.",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
+    p.add_argument(
+        "--sort",
+        choices=("relevance", "newest", "title"),
+        default="relevance",
+        help="Sort matches by relevance (default), newest stored, or title.",
+    )
     p.set_defaults(func=cmd_search)
 
     p = sub.add_parser("list", aliases=["all"], help="List newest notes (alias: all).")
