@@ -1588,6 +1588,9 @@ def cmd_tags_rename(args) -> int:
 
 
 def cmd_export(args) -> int:
+    if args.limit is not None and args.limit < 1:
+        print("error: --limit must be a positive integer", file=sys.stderr)
+        return 2
     if args.days is not None and args.days < 1:
         print("error: --days must be a positive integer", file=sys.stderr)
         return 2
@@ -1628,6 +1631,8 @@ def cmd_export(args) -> int:
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
     records = summary_mod.filter_by_date(records, after, before)
+    if args.limit is not None:
+        records = records[: args.limit]
     if args.format == "obsidian":
         return _export_obsidian(args, records)
     if args.out:
@@ -4368,6 +4373,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--days", type=int, help="Only export notes from the last N days.")
     p.add_argument("--after", default=None, help="Only export notes on or after YYYY-MM-DD.")
     p.add_argument("--before", default=None, help="Only export notes on or before YYYY-MM-DD.")
+    p.add_argument("--limit", type=int, metavar="N", help="Export only the first N selected notes.")
     p.set_defaults(func=cmd_export)
 
     p = sub.add_parser(

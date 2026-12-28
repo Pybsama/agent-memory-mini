@@ -404,6 +404,7 @@ python -m agent_memory import notes.jsonl --dry-run
 # Export a JSON array, or filter exported notes by tag
 python -m agent_memory export --format json --out notes.json
 python -m agent_memory export --tag auth --out auth-tagged.csv
+python -m agent_memory export --format json --tag auth --limit 10
 
 # Export a standalone HTML page to view or share in a browser
 # (note text, tags and titles are HTML-escaped)

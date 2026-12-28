@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `export --limit N` exports the first N notes that pass the filters.
 - `import --session NAME` assigns every imported note to one session.
 - `edit --quiet` updates the note without printing the result.
 - `sessions --limit N` shows the first N sessions after sorting.
