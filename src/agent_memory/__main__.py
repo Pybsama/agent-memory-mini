@@ -804,7 +804,7 @@ def cmd_init(args) -> int:
         if args.git and not args.encrypt:
             return _cmd_init_git(args, store_path, "Clear memory store")
         if not args.encrypt:
-        return 0
+            return 0
         if store_mod.is_encrypted(store_path):
             # The store is encrypted, so a passphrase was resolved above.
             assert passphrase is not None
@@ -1405,23 +1405,23 @@ def cmd_stats(args) -> int:
             _print_json(result, single_line=args.json)
             return 0
         key = "by_session" if by_session else "by_tag"
-    counts = result[key]
+        counts = result[key]
         untagged = 0 if by_session else summary_mod.count_untagged(records, days=args.days)
         if args.json:
-            breakdown = {key: counts}
-            if not by_session:
-                breakdown["untagged"] = untagged
+                breakdown = {key: counts}
+                if not by_session:
+                    breakdown["untagged"] = untagged
             if "other" in result:
                 breakdown["other"] = result["other"][key]
             _print_json(breakdown, single_line=True)
-        return 0
+            return 0
         if not counts and not untagged:
             print("No sessions found." if by_session else "No tags found.")
-        return 0
-        for name, count in counts.items():
-            print(f"{name}: {count}")
+            return 0
+            for name, count in counts.items():
+                print(f"{name}: {count}")
         if "other" in result and result["other"][key]:
-            label = "(other sessions)" if by_session else "other"
+                label = "(other sessions)" if by_session else "other"
             print(f"{label}: {result['other'][key]}")
         if untagged:
             print(f"(untagged): {untagged}")
