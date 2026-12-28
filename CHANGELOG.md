@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Print just a resolved decision with `resolve --value-only`.
 - `export --sort date` and `export --sort title` order the exported notes, oldest first or alphabetically by title. Without `--sort` the store order is kept (#438).
 - `summary --format csv` exports summary counts in `section,name,count` columns.
 - `import --tags TAGS` adds a comma-separated list of tags to each imported note.
