@@ -406,7 +406,7 @@ def cmd_remember(args) -> int:
                 )
                 return 2
             print(templates_mod.format_template_list())
-            return 0
+        return 0
         template = templates_mod.NOTE_TEMPLATES.get(name)
         if template is None:
             print(
@@ -537,7 +537,7 @@ def cmd_remember(args) -> int:
             _print_json(
                 {"text": text, "suggested_tags": suggestions, "saved": False, "message": message}
             )
-            return 0
+        return 0
         if suggestions:
             applied = [item["tag"] for item in suggestions]
             tags = [*tags, *applied]
@@ -798,13 +798,13 @@ def cmd_init(args) -> int:
         noun = "note" if count == 1 else "notes"
         if not args.yes:
             print(f"Would clear {count} {noun}. Re-run with --yes to clear.")
-            return 0
+        return 0
         store_mod.write_all(store_path, [], passphrase=passphrase)
         print(f"Cleared {count} {noun}.")
         if args.git and not args.encrypt:
             return _cmd_init_git(args, store_path, "Clear memory store")
         if not args.encrypt:
-            return 0
+        return 0
         if store_mod.is_encrypted(store_path):
             # The store is encrypted, so a passphrase was resolved above.
             assert passphrase is not None
@@ -813,7 +813,7 @@ def cmd_init(args) -> int:
     if args.encrypt:
         if store_mod.is_encrypted(store_path):
             print(f"Store is already encrypted at {store_path}")
-            return 0
+        return 0
         passphrase = _new_passphrase()
         if store_path.exists() and store_path.stat().st_size > 0:
             store_mod.encrypt_store(store_path, passphrase)
@@ -1163,7 +1163,7 @@ def cmd_graph(args) -> int:
     try:
         if args.format == "dot":
             print(graph_mod.to_dot(records, args.record_id, depth=depth))
-            return 0
+        return 0
         found = graph_mod.neighbours(records, args.record_id, depth=depth)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -1330,7 +1330,7 @@ def cmd_summary(args) -> int:
         result["days"] = args.days
         if args.format == "markdown":
             print(summary_mod.render_smart_markdown(result), end="")
-            return 0
+        return 0
         return _print_json_out(result, single_line=args.json, out=args.out)
     result = summary_mod.summarise(records, days=args.days, top=args.top)
     if args.format == "markdown":
@@ -1388,10 +1388,10 @@ def cmd_stats(args) -> int:
             if "other" in result:
                 breakdown["other"] = result["other"]["by_tag"]
             _print_json(breakdown, single_line=True)
-            return 0
+        return 0
         if not result["by_tag"] and not untagged:
             print("No tags found.")
-            return 0
+        return 0
         for tag, count in result["by_tag"].items():
             print(f"{tag}: {count}")
         if "other" in result and result["other"]["by_tag"]:
@@ -1400,12 +1400,12 @@ def cmd_stats(args) -> int:
             print(f"(untagged): {untagged}")
         return 0
 
-    by_session = getattr(args, "by_session", False)
-    if not by_session and not getattr(args, "by_tag", False):
-        _print_json(result, single_line=args.json)
+        by_session = getattr(args, "by_session", False)
+        if not by_session and not getattr(args, "by_tag", False):
+            _print_json(result, single_line=args.json)
             return 0
         key = "by_session" if by_session else "by_tag"
-        counts = result[key]
+    counts = result[key]
         untagged = 0 if by_session else summary_mod.count_untagged(records, days=args.days)
         if args.json:
             breakdown = {key: counts}
@@ -1414,10 +1414,10 @@ def cmd_stats(args) -> int:
             if "other" in result:
                 breakdown["other"] = result["other"][key]
             _print_json(breakdown, single_line=True)
-            return 0
+        return 0
         if not counts and not untagged:
             print("No sessions found." if by_session else "No tags found.")
-            return 0
+        return 0
         for name, count in counts.items():
             print(f"{name}: {count}")
         if "other" in result and result["other"][key]:
@@ -1596,7 +1596,7 @@ def cmd_tags_rename(args) -> int:
         records = store_mod.load_all(store_path, passphrase=passphrase)
         if not any(isinstance(r.get("tags"), list) and old in r["tags"] for r in records):
             print(f"No notes tagged '{old}'; nothing renamed.")
-            return 0
+        return 0
         print(f"Tag '{old}' is already named '{new}'; no notes changed.")
         return 0
     changed = store_mod.rename_tag(
@@ -1810,7 +1810,7 @@ def _export_records(args, records, out, columns) -> int:
     if args.format == "markdown":
         if not records:
             out.write("No notes to export.\n")
-            return 0
+        return 0
         for record in records:
             tags = ", ".join(record.get("tags", [])) or "none"
             out.write(f"## Note {record['id']}\n\n")
@@ -2143,7 +2143,7 @@ def cmd_forget(args) -> int:
                 f"Would delete {matches} {noun} in session {args.session!r}. "
                 "Re-run with --yes to delete."
             )
-            return 0
+        return 0
         deleted = store_mod.delete_by_session(store_path, args.session, passphrase=passphrase)
         noun = "note" if deleted == 1 else "notes"
         print(f"Deleted {deleted} {noun}.")
@@ -2164,7 +2164,7 @@ def cmd_forget(args) -> int:
         if not args.yes or args.dry_run:
             noun = "note" if matches == 1 else "notes"
             print(f"Would delete {matches} {noun} tagged '{tag}'. Re-run with --yes to delete.")
-            return 0
+        return 0
         deleted = store_mod.delete_by_tag(store_path, tag, passphrase=passphrase)
         noun = "note" if deleted == 1 else "notes"
         print(f"Deleted {deleted} {noun}.")
@@ -2191,7 +2191,7 @@ def cmd_forget(args) -> int:
                 f"Would delete {matches} {noun} dated on or before {cutoff.isoformat()}. "
                 "Re-run with --yes to delete."
             )
-            return 0
+        return 0
         store_mod.write_all(store_path, keep, passphrase=passphrase)
         noun = "note" if matches == 1 else "notes"
         print(f"Deleted {matches} {noun}.")
@@ -3143,7 +3143,7 @@ def cmd_restore(args) -> int:
                 f"Would restore {count} {noun} from {backup_path} to {store_path}."
                 f"{safety_note} Re-run with --yes to restore."
             )
-            return 0
+        return 0
         safety_note = " The current store will be backed up first." if has_current else ""
         try:
             answer = input(
@@ -3151,10 +3151,10 @@ def cmd_restore(args) -> int:
             )
         except (EOFError, KeyboardInterrupt):
             print("Restore cancelled.")
-            return 0
+        return 0
         if answer.strip().lower() not in ("y", "yes"):
             print("Restore cancelled.")
-            return 0
+        return 0
 
     try:
         count, safety = store_mod.restore_backup(store_path, backup_path, passphrase=passphrase)
@@ -3540,7 +3540,7 @@ def cmd_hooks_capture_commit(args) -> int:
     for record in store_mod.load_all(store_path, passphrase=passphrase):
         if str(record.get("text", "")).startswith(f"Git commit {short}:"):
             print("Auto-capture: commit already captured.")
-            return 0
+        return 0
     if not args.dry_run:
         store_mod.append(
             store_path,
