@@ -2065,9 +2065,12 @@ def cmd_show(args) -> int:
 def cmd_edit(args) -> int:
     store_path = _store_path(args)
     passphrase = _passphrase_for(store_path)
-    if args.text is None and args.append is None and args.tags is None and args.remove_tag is None:
+    if all(
+        value is None
+        for value in (args.text, args.append, args.tags, args.remove_tag, args.add_tag)
+    ):
         print(
-            "error: edit requires --text and/or --tags, --append, or --remove-tag",
+            "error: edit requires --text, --append, --tags, --remove-tag, or --add-tag",
             file=sys.stderr,
         )
         return 2
@@ -2079,6 +2082,7 @@ def cmd_edit(args) -> int:
             append_text=args.append,
             tags=args.tags.split(",") if args.tags is not None else None,
             remove_tag=args.remove_tag,
+            add_tag=args.add_tag,
             passphrase=passphrase,
         )
     except ValueError as exc:
@@ -4432,6 +4436,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Remove one tag from the note (keeps remaining tags).",
     )
+    tag_changes.add_argument("--add-tag", help="Add one tag to the note (keeps existing tags).")
     p.add_argument("--quiet", action="store_true", help="Do not print the updated note.")
     p.set_defaults(func=cmd_edit)
 

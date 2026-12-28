@@ -1647,13 +1647,33 @@ def test_cli_edit_remove_tag_rejects_invalid_input_without_writing(tmp_path):
         store_mod.update(path, note["id"], tags=["other"], remove_tag="bug")
 
 
+def test_cli_edit_add_tag_preserves_tags_and_normalizes_duplicates(tmp_path):
+    note = json.loads(_run(tmp_path, "remember", "track deploy", "--tags", "auth").stdout)
+    updated = _run(tmp_path, "edit", note["id"], "--add-tag", "  Bug  ")
+    assert updated.returncode == 0, updated.stderr
+    assert json.loads(updated.stdout)["tags"] == ["auth", "bug"]
+
+    duplicate = _run(tmp_path, "edit", note["id"], "--add-tag", "BUG")
+    assert duplicate.returncode == 0, duplicate.stderr
+    assert json.loads(duplicate.stdout)["tags"] == ["auth", "bug"]
+
+    path = tmp_path / "memory.jsonl"
+    before = path.read_bytes()
+    for args in (["--add-tag", " "], ["--add-tag", "release", "--tags", "other"]):
+        invalid = _run(tmp_path, "edit", note["id"], *args)
+        assert invalid.returncode == 2
+        assert "--add-tag" in invalid.stderr or "add-tag must not be empty" in invalid.stderr
+        assert path.read_bytes() == before
+
+
 def test_cli_edit_requires_text_or_tags(tmp_path):
     saved = _run(tmp_path, "remember", "fixed login bug")
     assert saved.returncode == 0, saved.stderr
     record = json.loads(saved.stdout)
     r = _run(tmp_path, "edit", record["id"])
     assert r.returncode == 2
-    assert "edit requires --text and/or --tags" in r.stderr
+    assert "edit requires --text" in r.stderr
+    assert "--add-tag" in r.stderr
 
 
 def test_cli_edit_empty_text_fails(tmp_path):

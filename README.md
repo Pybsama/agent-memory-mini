@@ -485,6 +485,8 @@ python -m agent_memory edit a1b2c3d4 --text "fixed login bug properly"
 # Append a line without replacing the original text
 python -m agent_memory edit a1b2c3d4 --append "verified in staging"
 python -m agent_memory edit a1b2 --tags bug,auth
+# Add one tag while keeping existing tags
+python -m agent_memory edit a1b2 --add-tag release
 # Remove one tag while keeping the remaining tags
 python -m agent_memory edit a1b2 --remove-tag auth
 python -m agent_memory edit a1b2 --append "tested locally" --quiet  # update without printing the note
