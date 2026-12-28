@@ -3231,7 +3231,19 @@ def _writable_config_path() -> Path:
 
 
 def cmd_config_show(args) -> int:
-    """Print the effective store and session along with where each came from."""
+    """Print one effective value or show both settings with their sources."""
+    if args.key is not None:
+        if not _validate_config_key(args.key):
+            return 2
+        value = (
+            str(_effective_store(args)[0]) if args.key == "store" else _effective_session(args)[0]
+        )
+        if args.json:
+            _print_json(value, single_line=True)
+        else:
+            print(value)
+        return 0
+
     store_val, store_source = _effective_store(args)
     session_val, session_source = _effective_session(args)
     if args.json:
@@ -4638,13 +4650,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("config", help="Inspect or update config file settings.")
     cfg = p.add_subparsers(dest="config_command", required=True)
 
-    cp = cfg.add_parser("show", help="Show the effective store and session and their source.")
+    cp = cfg.add_parser("show", help="Show one effective value or both settings and their sources.")
+    cp.add_argument("key", nargs="?", help="Show only the value of 'store' or 'session'.")
     cp.add_argument(
         "--session",
         default=None,
         help="Override session to inspect flag precedence.",
     )
-    cp.add_argument("--json", action="store_true", help="Print settings and sources as JSON.")
+    cp.add_argument("--json", action="store_true", help="Print the result as JSON.")
     cp.set_defaults(func=cmd_config_show)
 
     cp = cfg.add_parser("set", help="Set store or session in the config file.")

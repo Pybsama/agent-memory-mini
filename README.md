@@ -972,12 +972,16 @@ Inspect the effective settings and update the config file from the CLI:
 ```bash
 python -m agent_memory config show
 python -m agent_memory config show --json
+python -m agent_memory config show session
+python -m agent_memory config show store --json
 python -m agent_memory config set session work
 python -m agent_memory config set store ~/.local/share/agent-memory/memory.jsonl
 python -m agent_memory config unset session
 ```
 
 `config show --json` prints a single JSON object with `store`, `store_source`, `session` and `session_source`. It uses the same precedence as the text output and omits unrelated configuration keys.
+
+`config show <key>` prints just the effective value of `store` or `session`. With `--json`, it prints that value as a JSON string. An unknown key exits with code 2.
 
 `config set` expects a non-empty file path for `store` or a non-empty name for `session`. It reports which config file it updates. A missing store directory triggers a warning on stderr, but the command still saves the path and exits 0. It checks relative paths from the current working directory and expands `~` for the check only.
 
