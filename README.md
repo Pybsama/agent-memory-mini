@@ -384,6 +384,8 @@ python -m agent_memory export --format jsonl --out notes.jsonl
 # decision metadata is not restored, and invalid lines are skipped.
 # CSV needs a text header. Optional tags use semicolons; session defaults to default.
 python -m agent_memory import notes.csv --dry-run
+# Add tags while preserving tags already present in the imported notes.
+python -m agent_memory import notes.csv --tags migrated,archive
 python -m agent_memory import notes.csv
 # Notion database CSV requires Name or Title. Optional Text follows the title
 # after a blank line. Tags are comma-separated and Session defaults to default.
