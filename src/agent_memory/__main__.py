@@ -1383,9 +1383,9 @@ def cmd_stats(args) -> int:
         return 0
     if getattr(args, "by_tag", False):
         untagged = summary_mod.count_untagged(records, days=args.days)
-        if args.json:
+    if args.json:
             breakdown = {"by_tag": result["by_tag"], "untagged": untagged}
-            if "other" in result:
+        if "other" in result:
                 breakdown["other"] = result["other"]["by_tag"]
             _print_json(breakdown, single_line=True)
         return 0
@@ -1408,14 +1408,14 @@ def cmd_stats(args) -> int:
         counts = result[key]
         untagged = 0 if by_session else summary_mod.count_untagged(records, days=args.days)
         if args.json:
-                breakdown = {key: counts}
-            if not by_session:
-                breakdown["untagged"] = untagged
+            breakdown = {key: counts}
+        if not by_session:
+            breakdown["untagged"] = untagged
             if "other" in result:
                 breakdown["other"] = result["other"][key]
-            _print_json(breakdown, single_line=True)
+                _print_json(breakdown, single_line=True)
             return 0
-        if not counts and not untagged:
+            if not counts and not untagged:
             print("No sessions found." if by_session else "No tags found.")
             return 0
         for name, count in counts.items():
@@ -3057,7 +3057,7 @@ def _clean_backups(store_path: Path, days: int, confirm: bool) -> int:
 
 def cmd_backups(args) -> int:
     if args.clean:
-        if args.json:
+    if args.json:
             raise ValueError("--json is only available when listing backups")
         if args.older_than is None:
             raise ValueError("--clean requires --older-than")
@@ -3296,7 +3296,7 @@ def cmd_config_show(args) -> int:
         value = (
             str(_effective_store(args)[0]) if args.key == "store" else _effective_session(args)[0]
         )
-        if args.json:
+    if args.json:
             _print_json(value, single_line=True)
         else:
             print(value)
@@ -3627,7 +3627,7 @@ def cmd_packs(args) -> int:
     """List, show or validate sector pack manifests (Pack SDK)."""
     registry = packs_mod.builtin_registry()
     if args.packs_command == "list":
-        if args.json:
+    if args.json:
             _print_json([pack.to_dict() for pack in registry.list()])
         else:
             for pack in registry.list():
@@ -3639,7 +3639,7 @@ def cmd_packs(args) -> int:
         except packs_mod.PackValidationError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
-        if args.json:
+    if args.json:
             _print_json(pack.to_dict())
         else:
             print(f"{pack.name} {pack.version} ({pack.sector})")
