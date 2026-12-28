@@ -569,7 +569,11 @@ def _find_record_index(records: list, record_id: str) -> int | None:
 
 def find(store_path: Path, record_id: str, passphrase: str | None = None) -> dict | None:
     """Read one record by id or unique id prefix without modifying the store."""
-    records = load_all(store_path, passphrase=passphrase)
+    return find_in_records(load_all(store_path, passphrase=passphrase), record_id)
+
+
+def find_in_records(records: list, record_id: str) -> dict | None:
+    """Resolve an id or unique prefix within an already loaded set of records."""
     index = _find_record_index(records, record_id)
     return records[index] if index is not None else None
 

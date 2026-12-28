@@ -333,6 +333,38 @@ def test_cli_config_show_json_effective_values_only(tmp_path):
     }
 
 
+def test_cli_config_show_key_prints_one_effective_value(tmp_path):
+    _write_local_config(tmp_path, {"session": "work", "store": "local/memory.jsonl"})
+    session = _run_cfg(tmp_path, "config", "show", "session", "--session", "review")
+    assert session.returncode == 0, session.stderr
+    assert session.stdout == "review\n"
+
+    store = _run_cfg(
+        tmp_path,
+        "config",
+        "show",
+        "store",
+        "--json",
+        extra_env={"AGENT_MEMORY_STORE": "env/notes.jsonl"},
+    )
+    assert store.returncode == 0, store.stderr
+    assert json.loads(store.stdout) == str(Path("env/notes.jsonl"))
+    assert len(store.stdout.splitlines()) == 1
+
+
+def test_cli_config_show_rejects_unknown_key_without_reading_it(tmp_path):
+    _write_local_config(tmp_path, {"session": "work", "token": "synthetic-private-value"})
+    config = tmp_path / ".agent-memory" / "config.json"
+    before = config.read_bytes()
+    result = _run_cfg(tmp_path, "config", "show", "token", "--json")
+
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "unknown config key 'token'" in result.stderr
+    assert "synthetic-private-value" not in result.stderr
+    assert config.read_bytes() == before
+
+
 def test_cli_config_set_writes_global_or_local_and_rejects_unknown_key(tmp_path):
     res = _run_cfg(tmp_path, "config", "set", "session", "work")
     assert res.returncode == 0, res.stderr
