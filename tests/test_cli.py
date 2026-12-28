@@ -53,8 +53,8 @@ def test_cli_export_limit_applies_after_selection(tmp_path):
     assert "positive integer" in invalid.stderr
     assert out.read_text(encoding="utf-8") == "keep me"
 
-    
-  def test_cli_edit_quiet_saves_without_printing(tmp_path):
+
+def test_cli_edit_quiet_saves_without_printing(tmp_path):
     note = json.loads(_run(tmp_path, "remember", "before").stdout)
     result = _run(tmp_path, "edit", note["id"], "--text", "after", "--quiet")
     assert result.returncode == 0, result.stderr
@@ -67,7 +67,7 @@ def test_cli_export_limit_applies_after_selection(tmp_path):
     invalid = _run(tmp_path, "edit", note["id"], "--quiet")
     assert invalid.returncode == 2
     assert "edit requires" in invalid.stderr
-  assert store.read_bytes() == before
+      assert store.read_bytes() == before
 
 
 def test_cli_sessions_limit_follows_the_requested_order(tmp_path):
