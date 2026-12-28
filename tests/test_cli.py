@@ -52,7 +52,7 @@ def test_cli_edit_quiet_saves_without_printing(tmp_path):
     assert "edit requires" in invalid.stderr
 
     
-    def test_cli_sessions_limit_follows_the_requested_order(tmp_path):
+def test_cli_sessions_limit_follows_the_requested_order(tmp_path):
     for text, session in [("one", "z"), ("two", "a"), ("three", "z")]:
         assert _run(tmp_path, "remember", text, "--session", session).returncode == 0
     regular = _run(tmp_path, "sessions")
@@ -64,7 +64,6 @@ def test_cli_edit_quiet_saves_without_printing(tmp_path):
     failed = _run(tmp_path, "sessions", "--limit", "0")
     assert failed.returncode == 2
     assert "positive integer" in failed.stderr
-
 
 
    def test_cli_remember_quiet_saves_without_printing(tmp_path):
