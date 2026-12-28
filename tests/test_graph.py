@@ -195,6 +195,36 @@ def test_cli_graph_dot_links_tags_and_isolated_notes(tmp_path, capsys):
     assert '"bbbb" -- "cccc"' in two and '"dddd"' not in two
 
 
+def test_cli_graph_mermaid_empty_and_links_tags_and_isolated_notes(tmp_path, capsys):
+    empty = _run(capsys, "--store", _store(tmp_path), "graph", "--format", "mermaid")
+    assert empty == (0, "graph LR\n", "")
+
+    path = tmp_path / "memory.jsonl"
+    records = [
+        _rec("aaaa", "first"),
+        _rec("bbbb", "second", links=["aaaa"], tags=["ops"]),
+        _rec("cccc", "third", tags=["ops"]),
+        _rec("dddd", "isolated", links=["missing"]),
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    args = ("--store", str(path), "graph")
+    code, out, err = _run(capsys, *args, "--format", "mermaid")
+    assert (code, err) == (0, "")
+    assert out.splitlines() == [
+        "graph LR",
+        '  n0["aaaa"]',
+        '  n1["bbbb"]',
+        '  n2["cccc"]',
+        '  n3["dddd"]',
+        "  n0 ---|link (1.0)| n1",
+        "  n1 ---|tag:ops (0.5)| n2",
+    ]
+    code, nearby, _ = _run(capsys, *args, "aa", "--format", "mermaid")
+    assert code == 0
+    assert 'n0["aaaa"]' in nearby and 'n1["bbbb"]' in nearby
+    assert 'n2["cccc"]' not in nearby and 'n3["dddd"]' not in nearby
+
+
 def test_graph_dot_quotes_ids_and_edge_labels():
     tag = 'a"b\\c\nd'
     records = [
@@ -207,6 +237,20 @@ def test_graph_dot_quotes_ids_and_edge_labels():
     assert r'"a\"b" -- "c\\d" [weight=0.5, label="tag:a\"b\\c\nd"];' in dot
 
 
+def test_graph_mermaid_escapes_labels_and_edge_text():
+    tag = 'a|b"\nc'
+    records = [
+        _rec('a"b', "one", tags=[tag]),
+        _rec("c|d", "two", tags=[tag]),
+        _rec("e", "three"),
+        _rec("f", "four"),
+    ]
+    mermaid = graph_mod.to_mermaid(records)
+    assert 'n0["a&quot;b"]' in mermaid
+    assert 'n1["c&#124;d"]' in mermaid
+    assert "tag:a&#124;b&quot;&#10;c (0.5)" in mermaid
+
+
 def test_cli_graph_format_errors(tmp_path, capsys):
     args = ("--store", _store(tmp_path), "graph")
     with pytest.raises(SystemExit) as exc:
@@ -216,6 +260,7 @@ def test_cli_graph_format_errors(tmp_path, capsys):
     for options, message in [
         ([], "record_id"),
         (["--format", "dot", "--json"], "--json"),
+        (["--format", "mermaid", "--json"], "--json"),
         (["missing", "--format", "dot"], "no unique note"),
         (["--format", "dot", "--depth", "2"], "--depth"),
     ]:

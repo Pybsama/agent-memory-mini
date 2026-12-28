@@ -1143,8 +1143,11 @@ def cmd_graph(args) -> int:
     if args.json and args.format != "json":
         print(f"error: --json cannot be combined with --format {args.format}", file=sys.stderr)
         return 2
-    if args.record_id is None and args.format != "dot":
-        print("error: record_id is required unless using --format dot", file=sys.stderr)
+    if args.record_id is None and args.format not in ("dot", "mermaid"):
+        print(
+            "error: record_id is required unless using --format dot or mermaid",
+            file=sys.stderr,
+        )
         return 2
     if args.record_id is None and args.depth is not None:
         print("error: --depth requires a record_id", file=sys.stderr)
@@ -1157,6 +1160,9 @@ def cmd_graph(args) -> int:
     try:
         if args.format == "dot":
             print(graph_mod.to_dot(records, args.record_id, depth=depth))
+            return 0
+        if args.format == "mermaid":
+            print(graph_mod.to_mermaid(records, args.record_id, depth=depth))
             return 0
         found = graph_mod.neighbours(records, args.record_id, depth=depth)
     except ValueError as exc:
@@ -3999,13 +4005,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.set_defaults(func=cmd_recall)
 
-    p = sub.add_parser("graph", help="Show neighbours of one note or export the graph as DOT.")
+    p = sub.add_parser(
+        "graph", help="Show neighbours of one note or export the graph as DOT or Mermaid."
+    )
     p.add_argument(
-        "record_id", nargs="?", help="Note id or unique prefix. Omit for the full DOT graph."
+        "record_id",
+        nargs="?",
+        help="Note id or unique prefix. Omit for the full DOT or Mermaid graph.",
     )
     p.add_argument("--depth", type=int, help="Hops to walk from the note (default: 1).")
     p.add_argument(
-        "--format", choices=("json", "dot"), default="json", help="JSON (default) or Graphviz DOT."
+        "--format",
+        choices=("json", "dot", "mermaid"),
+        default="json",
+        help="JSON (default), Graphviz DOT, or Mermaid.",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
     p.set_defaults(func=cmd_graph)

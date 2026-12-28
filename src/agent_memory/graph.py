@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import math
 from collections import Counter, defaultdict, deque
+from html import escape
 
 LINK_WEIGHT = 1.0
 TAG_WEIGHT = 0.5
@@ -144,19 +145,13 @@ def neighbours(records: list, note_id: str, depth: int = 1) -> list:
 
 def to_dot(records: list, note_id: str | None = None, depth: int = 1) -> str:
     """Export all notes or the subgraph within ``depth`` hops as undirected Graphviz DOT."""
-    if note_id is None:
-        graph = build_graph(records)
-        nodes = graph.keys()
-    else:
-        # Rebuilding the graph from just the visible notes would change tag frequencies.
-        graph, best = _walk(records, note_id, depth)
-        nodes = best.keys()
+    graph, nodes = _export_graph(records, note_id, depth)
 
     def quote(value: str) -> str:
         return json.dumps(value, ensure_ascii=False)
 
     lines = ["graph memory {"]
-    ids = {node: quote(node) for node in sorted(nodes)}
+    ids = {node: quote(node) for node in nodes}
     for node in ids.values():
         lines.append(f"  {node};")
     for src in ids:
@@ -168,6 +163,41 @@ def to_dot(records: list, note_id: str | None = None, depth: int = 1) -> str:
             label = quote(", ".join(sorted(edge["via"])))
             lines.append(f"  {ids[src]} -- {ids[dst]} [weight={weight}, label={label}];")
     lines.append("}")
+    return "\n".join(lines)
+
+
+def _export_graph(records: list, note_id: str | None, depth: int) -> tuple[dict, list[str]]:
+    """Return the graph and sorted node ids for a full graph or selected subgraph."""
+    if note_id is None:
+        graph = build_graph(records)
+        nodes = graph.keys()
+    else:
+        # Keep full-store tag frequencies when limiting the visible nodes.
+        graph, best = _walk(records, note_id, depth)
+        nodes = best.keys()
+    return graph, sorted(nodes)
+
+
+def to_mermaid(records: list, note_id: str | None = None, depth: int = 1) -> str:
+    """Export all notes or the subgraph within ``depth`` hops as Mermaid flowchart syntax."""
+    graph, nodes = _export_graph(records, note_id, depth)
+    ids = {node: f"n{index}" for index, node in enumerate(nodes)}
+    lines = ["graph LR"]
+    for node in nodes:
+        label = escape(node, quote=True).replace("|", "&#124;").replace("\n", "&#10;")
+        lines.append(f'  {ids[node]}["{label}"]')
+    for src in nodes:
+        for dst in sorted(graph[src]):
+            if dst not in ids or src >= dst:
+                continue
+            edge = graph[src][dst]
+            weight = round(edge["weight"], 4)
+            label = (
+                escape(f"{', '.join(sorted(edge['via']))} ({weight})", quote=True)
+                .replace("|", "&#124;")
+                .replace("\n", "&#10;")
+            )
+            lines.append(f"  {ids[src]} ---|{label}| {ids[dst]}")
     return "\n".join(lines)
 
 
