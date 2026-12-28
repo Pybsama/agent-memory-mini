@@ -49,6 +49,19 @@ def test_cli_sessions_limit_follows_the_requested_order(tmp_path):
     failed = _run(tmp_path, "sessions", "--limit", "0")
     assert failed.returncode == 2
     assert "positive integer" in failed.stderr
+def test_cli_remember_quiet_saves_without_printing(tmp_path):
+    regular = _run(tmp_path, "remember", "regular")
+    assert json.loads(regular.stdout)["text"] == "regular"
+    result = _run(tmp_path, "remember", "silent", "--quiet")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    store = tmp_path / "memory.jsonl"
+    before = store.read_bytes()
+    assert json.loads(before.splitlines()[-1])["text"] == "silent"
+    invalid = _run(tmp_path, "remember", "--quiet")
+    assert invalid.returncode == 2
+    assert "remember requires text" in invalid.stderr
+    assert store.read_bytes() == before
 
 
 def test_cli_version_without_subcommand(tmp_path):
@@ -4076,6 +4089,95 @@ def test_completion_powershell_script(tmp_path):
     assert "Register-ArgumentCompleter -Native -CommandName agent-memory" in result.stdout
     assert "CompleteFilename" in result.stdout
     assert "session-start" in result.stdout
+    assert "nushell" not in result.stdout
+
+
+def test_completion_nushell_script(tmp_path):
+    result = _run(tmp_path, "completion", "nushell")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert not (tmp_path / "memory.jsonl").exists()
+    assert 'export extern "agent-memory"' in result.stdout
+
+    def check_declarations(parser, path):
+        body = result.stdout.split(f'export extern "{path}" [\n', 1)[1].split("\n]", 1)[0]
+        for action in parser._actions:
+            for option in action.option_strings:
+                assert option in body, (path, option)
+            if isinstance(action, argparse._SubParsersAction):
+                for name, child in action.choices.items():
+                    check_declarations(child, f"{path} {name}")
+
+    check_declarations(build_parser(), "agent-memory")
+    assert "--store: path" in result.stdout
+    assert "--from-file: path" in result.stdout
+    assert '"nushell"' in result.stdout
+    help_result = _run(tmp_path, "completion", "--help")
+    assert help_result.returncode == 0
+    assert "nushell" in help_result.stdout
+
+
+@pytest.mark.skipif(not shutil.which("nu"), reason="requires Nushell")
+def test_completion_nushell_completes(tmp_path):
+    script = tmp_path / "agent-memory-completions.nu"
+    script.write_text(_run(tmp_path, "completion", "nushell").stdout, encoding="utf-8")
+    (tmp_path / "sample notes.txt").touch()
+    # Verify the generated module loads, including on older Nushell versions.
+    run = ["nu", "--no-config-file", "-c"]
+    loaded = subprocess.run(
+        [*run, "use agent-memory-completions.nu *"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert loaded.returncode == 0, loaded.stderr
+    available = subprocess.run(
+        [*run, "help commandline complete"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if available.returncode != 0:
+        pytest.skip("completion inspection requires a newer Nushell")
+
+    check = """
+use agent-memory-completions.nu *
+[
+    "agent-memory rem",
+    "agent-memory save --st",
+    "agent-memory hooks sess",
+    "agent-memory completion nu",
+    "agent-memory recall --sort ",
+    "agent-memory --store sam",
+    "agent-memory import sam",
+    "agent-memory recall --out sam",
+    "agent-memory remember --from-file sam"
+] | each {|line| $line | commandline complete } | to json
+"""
+    result = subprocess.run(
+        [*run, check],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    answers = json.loads(result.stdout)
+    assert answers[:5] == [
+        ["agent-memory remember"],
+        ["--stdin"],
+        ["agent-memory hooks session-end", "agent-memory hooks session-start"],
+        ["nushell"],
+        ["recency", "relevance", "score"],
+    ]
+    assert len(answers) == 9
+    for paths in answers[5:]:
+        assert any("sample notes.txt" in path for path in paths)
 
 
 @pytest.mark.skipif(not shutil.which("pwsh"), reason="requires PowerShell 7")
@@ -4128,6 +4230,7 @@ def test_completion_unsupported_shell(tmp_path, shell):
     assert "zsh" in result.stderr
     assert "fish" in result.stderr
     assert "powershell" in result.stderr
+    assert "nushell" in result.stderr
 
 
 def test_completion_requires_shell_argument(tmp_path):

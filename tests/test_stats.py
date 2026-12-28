@@ -141,6 +141,61 @@ def test_stats_days_limits_counts_and_shows_notes_per_day(tmp_path):
     }
 
 
+def test_stats_by_session_orders_counts_and_includes_the_default(tmp_path):
+    stamp = datetime.now(timezone.utc).isoformat()
+    _write_store(
+        tmp_path,
+        [
+            _record("a", stamp, session="zoo"),
+            _record("b", stamp, session="work"),
+            _record("c", stamp, session=""),
+            _record("d", stamp, session="work"),
+            _record("e", stamp, session="art"),
+        ],
+    )
+    result = _run(tmp_path, "stats", "--by-session")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["work: 2", "art: 1", "default: 1", "zoo: 1"]
+
+
+def test_stats_by_session_limits_the_window_before_ranking(tmp_path):
+    now = datetime.now(timezone.utc)
+    stamp = now.isoformat()
+    _write_store(
+        tmp_path,
+        [
+            _record("a", stamp, session="other", tags=["bug"]),
+            _record("b", stamp, session="other"),
+            _record("c", stamp, session="work"),
+            _record("d", (now - timedelta(days=30)).isoformat(), session="old"),
+        ],
+    )
+    args = ("stats", "--by-session", "--days", "7", "--top", "1")
+    text = _run(tmp_path, *args)
+    assert text.returncode == 0, text.stderr
+    assert text.stdout.splitlines() == ["other: 2", "(other sessions): 1"]
+    compact = _run(tmp_path, *args, "--json")
+    assert compact.returncode == 0, compact.stderr
+    assert len(compact.stdout.splitlines()) == 1
+    assert json.loads(compact.stdout) == {"by_session": {"other": 2}, "other": 1}
+
+
+def test_stats_by_session_empty_store(tmp_path):
+    text = _run(tmp_path, "stats", "--by-session")
+    assert text.returncode == 0, text.stderr
+    assert text.stdout == "No sessions found.\n"
+    compact = _run(tmp_path, "stats", "--by-session", "--json")
+    assert compact.returncode == 0, compact.stderr
+    assert json.loads(compact.stdout) == {"by_session": {}}
+
+
+def test_stats_rejects_combining_session_and_tag_breakdowns(tmp_path):
+    result = _run(tmp_path, "stats", "--by-tag", "--by-session")
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "--by-session" in result.stderr and "--by-tag" in result.stderr
+
+
 def test_stats_json_prints_same_data_on_one_line(tmp_path):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     _write_store(tmp_path, [_record("a1", now.isoformat(), tags=["bug"])])
