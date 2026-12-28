@@ -259,6 +259,7 @@ python -m agent_memory recall --embed "car"
 # not. Preview first with --dry-run; --rules forces the heuristic and
 # --no-fallback fails instead of falling back
 python -m agent_memory extract --from-file chat.txt --dry-run
+python -m agent_memory extract --from-file chat.txt --dry-run --limit 3
 python -m agent_memory extract --from-file chat.txt
 python -m agent_memory extract "I live in Colombo. We decided to use PostgreSQL." --rules
 

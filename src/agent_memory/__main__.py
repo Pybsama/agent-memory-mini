@@ -590,6 +590,9 @@ def cmd_remember(args) -> int:
 
 
 def cmd_extract(args) -> int:
+    if args.limit is not None and not _validate_limit(args.limit):
+        print("error: --limit must be a positive integer", file=sys.stderr)
+        return 2
     sources = [bool(args.text), bool(args.from_file), bool(args.stdin)]
     if sum(sources) != 1:
         print(
@@ -632,12 +635,13 @@ def cmd_extract(args) -> int:
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    facts = result["facts"][: args.limit]
     saved = []
     if not args.dry_run:
         store_path = _store_path(args)
         passphrase = _passphrase_for(store_path)
         extra_tags = [t for t in (args.tags or "").split(",") if t.strip()]
-        for fact in result["facts"]:
+        for fact in facts:
             saved.append(
                 store_mod.append(
                     store_path,
@@ -652,7 +656,7 @@ def cmd_extract(args) -> int:
         "method": result["method"],
         "model": result["model"],
         "dry_run": bool(args.dry_run),
-        "facts": result["facts"],
+        "facts": facts,
         "saved": saved,
     }
     if args.json:
@@ -660,11 +664,11 @@ def cmd_extract(args) -> int:
     else:
         label = result["method"] + (f" ({result['model']})" if result["model"] else "")
         verb = "would save" if args.dry_run else "saved"
-        print(f"Extracted {len(result['facts'])} fact(s) via {label}; {verb}:")
-        for fact in result["facts"]:
+        print(f"Extracted {len(facts)} fact(s) via {label}; {verb}:")
+        for fact in facts:
             tags = f" [{', '.join(fact['tags'])}]" if fact["tags"] else ""
             print(f"- {fact['text']}{tags}")
-        if not result["facts"]:
+        if not facts:
             print("- (none found)")
     return 0
 
@@ -3977,6 +3981,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Ollama request timeout in seconds (default: 60).",
     )
     p.add_argument("--tags", default=None, help="Extra tags for saved facts, comma-separated.")
+    p.add_argument(
+        "--limit", type=int, help="Maximum number of extracted facts to preview or save."
+    )
     p.add_argument(
         "--session",
         default=None,
