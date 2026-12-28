@@ -175,8 +175,8 @@ def test_stats_by_session_orders_counts_and_includes_the_default(tmp_path):
         ],
     )
     result = _run(tmp_path, "stats", "--by-session")
-      assert result.returncode == 0, result.stderr
-      assert result.stdout.splitlines() == ["work: 2", "art: 1", "default: 1", "zoo: 1"]
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["work: 2", "art: 1", "default: 1", "zoo: 1"]
 
 
 def test_stats_by_session_limits_the_window_before_ranking(tmp_path):
