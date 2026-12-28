@@ -2044,7 +2044,7 @@ def cmd_import(args) -> int:
                 store_path,
                 value["text"],
                 tags=[*(value.get("tags") or []), *extra_tags],
-                session=value.get("session") or "default",
+                session=session or value.get("session") or "default",
                 passphrase=passphrase,
             )
         imported += 1
