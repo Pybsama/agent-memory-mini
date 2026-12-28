@@ -49,6 +49,8 @@ def test_cli_sessions_limit_follows_the_requested_order(tmp_path):
     failed = _run(tmp_path, "sessions", "--limit", "0")
     assert failed.returncode == 2
     assert "positive integer" in failed.stderr
+
+
 def test_cli_remember_quiet_saves_without_printing(tmp_path):
     regular = _run(tmp_path, "remember", "regular")
     assert json.loads(regular.stdout)["text"] == "regular"
