@@ -35,6 +35,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   completion (bash, zsh, fish, powershell) list both. Created by
   Umesh Tharuka Malaviarachchi at Histic and Xylos Labs.
 
+- Nushell completion: `agent-memory completion nushell` generates an
+  importable module with native completion declarations for commands,
+  aliases, nested commands, flags, choices and paths.
+
 ## [0.15.0] - 2026-12-26
 
 ### Added

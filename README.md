@@ -526,7 +526,7 @@ python -m agent_memory conflicts login.rate_limit
 
 ## Shell completion
 
-Tab-complete subcommands and flags in bash, zsh, Fish and PowerShell. Run the command for your shell.
+Tab-complete subcommands and flags in bash, zsh, Fish, PowerShell and Nushell. Run the command for your shell.
 
 ```bash
 agent-memory completion bash > ~/.bash_completion.d/agent-memory
@@ -552,6 +552,18 @@ agent-memory completion powershell | Set-Content -Encoding utf8 ./agent-memory-c
 Press Tab after `agent-memory hooks sess` to complete a nested command, or after
 `--store`, `--out` or `--from-file` and a space to complete a path. To load the script
 in future sessions, dot-source its full path from your PowerShell profile.
+
+For Nushell, generate a native completion module and import its extern declarations.
+Use a different filename from the command itself.
+
+```nu
+agent-memory completion nushell | save --force agent-memory-completions.nu
+use agent-memory-completions.nu *
+```
+
+Nushell completes command names (including aliases and nested commands), flags,
+supported shell names and file paths. Add a `use` statement with the module's
+full path to your Nushell configuration to load it in future sessions.
 
 An unsupported shell name prints an error and exits with code 2.
 
