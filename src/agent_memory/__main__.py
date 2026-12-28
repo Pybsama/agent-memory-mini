@@ -2044,6 +2044,43 @@ def _import_line_error(value) -> str | None:
     return None
 
 
+def _yaml_scalar(value) -> str:
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("cannot show a non-finite number as YAML")
+        # Some readers treat 1e-07 as a string unless the mantissa has a decimal point.
+        return re.sub(r"^(-?\d+)e", r"\1.0e", repr(value))
+    # YAML 1.2 accepts JSON scalars. Escape control and line-break characters
+    # that JSON permits but YAML readers may reject or fold into spaces.
+    return re.sub(
+        r"[\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]",
+        lambda match: f"\\u{ord(match[0]):04x}",
+        json.dumps(value, ensure_ascii=False),
+    )
+
+
+def _yaml_field(key: str, value, *, block: bool = False) -> str:
+    plain_keys = ("id", "timestamp", "recorded_at", "session", "text", "tags")
+    name = key if key in plain_keys else _yaml_scalar(key)
+    # YAML limits implicit keys to 1024 characters.
+    if len(name) > 1024:
+        name = f"? {name}" + ("\n" if block else " ")
+    return f"{name}: {_yaml_value(value)}"
+
+
+def _yaml_value(value) -> str:
+    if isinstance(value, list):
+        return "[" + ", ".join(_yaml_value(item) for item in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(_yaml_field(k, v) for k, v in value.items()) + "}"
+    return _yaml_scalar(value)
+
+
+def _render_note_yaml(record: dict) -> str:
+    """Render a block mapping with flow-style lists and nested fields."""
+    return "\n".join(_yaml_field(k, v, block=True) for k, v in record.items())
+
+
 def cmd_show(args) -> int:
     record = store_mod.find(
         _store_path(args), args.record_id, passphrase=_passphrase_for(_store_path(args))
@@ -2057,6 +2094,9 @@ def cmd_show(args) -> int:
         return 0
     if output_format == "markdown":
         print(_render_recall_markdown([record], full_record=True), end="")
+        return 0
+    if output_format == "yaml":
+        print(_render_note_yaml(record))
         return 0
     _print_json(record)
     return 0
@@ -4416,9 +4456,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("record_id", help="Note ID or unique ID prefix.")
     p.add_argument(
         "--format",
-        choices=("json", "text", "markdown"),
+        choices=("json", "text", "markdown", "yaml"),
         default="json",
-        help="Print the full record as JSON (default) or Markdown, or just the note text.",
+        help="Print the full record as JSON (default), Markdown or YAML, or just the note text.",
     )
     p.set_defaults(func=cmd_show)
 

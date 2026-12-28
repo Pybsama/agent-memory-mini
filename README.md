@@ -196,6 +196,10 @@ python -m agent_memory show a1b2c3d4 --format text
 # Print the note and its metadata as Markdown
 python -m agent_memory show a1b2c3d4 --format markdown
 
+# Write the full record as YAML 1.2. Quoting keeps timestamps and tags
+# such as "yes" or "01" as strings. The default format is still JSON.
+python -m agent_memory show a1b2c3d4 --format yaml > note.yaml
+
 # Read a note from standard input, from a UTF-8 file, or assign a UTC date.
 # --from-file works the same on Windows; a missing or empty file, or giving
 # both a text argument and --from-file, fails with exit code 2.

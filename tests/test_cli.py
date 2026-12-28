@@ -430,10 +430,77 @@ def test_cli_show_format_markdown_includes_extra_fields_and_multiline_text(tmp_p
     )
 
 
+@pytest.mark.parametrize("command", ["show", "open"])
+def test_cli_show_yaml_keeps_strings_and_extra_fields(tmp_path, command):
+    note = _write_show_note(tmp_path)
+    note.update(session="yes", text='one: "line"\n# two', tags=["null", "01"])
+    note["extra: field"] = {"active": True, "score": 2, "until": None}
+    store = tmp_path / "memory.jsonl"
+    store.write_text(json.dumps(note) + "\n", encoding="utf-8")
+    before = store.read_bytes()
+
+    result = _run(tmp_path, command, "ABC1", "--format", "yaml")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == (
+        'id: "abc12345"\n'
+        'timestamp: "2026-01-01T00:00:00+00:00"\n'
+        'session: "yes"\n'
+        'text: "one: \\"line\\"\\n# two"\n'
+        'tags: ["01", "null"]\n'
+        '"extra: field": {"active": true, "score": 2, "until": null}\n'
+    )
+    assert store.read_bytes() == before
+
+
+def test_cli_show_yaml_uses_explicit_keys_for_long_names(tmp_path):
+    note = _write_show_note(tmp_path)
+    key = "x" * 1023  # The quotes put the YAML key over the 1024-character limit.
+    note[key] = [{key: "value"}]
+    (tmp_path / "memory.jsonl").write_text(json.dumps(note) + "\n", encoding="utf-8")
+
+    result = _run(tmp_path, "show", note["id"], "--format", "yaml")
+    assert result.returncode == 0, result.stderr
+    assert f'? "{key}"\n: [{{? "{key}" : "value"}}]\n' in result.stdout
+
+
+def test_cli_show_yaml_handles_exponents_and_rejects_non_finite_values(tmp_path):
+    note = _write_show_note(tmp_path)
+    store = tmp_path / "memory.jsonl"
+    note["score"] = 1e-7
+    store.write_text(json.dumps(note) + "\n", encoding="utf-8")
+
+    result = _run(tmp_path, "show", note["id"], "--format", "yaml")
+    assert result.returncode == 0, result.stderr
+    assert '"score": 1.0e-07\n' in result.stdout
+
+    note["score"] = float("nan")
+    store.write_text(json.dumps(note) + "\n", encoding="utf-8")
+    invalid = _run(tmp_path, "show", note["id"], "--format", "yaml")
+    assert invalid.returncode == 2
+    assert invalid.stdout == ""
+    assert "non-finite" in invalid.stderr
+
+
+def test_cli_show_yaml_escapes_line_separators(tmp_path):
+    note = _write_show_note(tmp_path)
+    note["text"] = "café\u0085next\u2028line\u2029end"
+    (tmp_path / "memory.jsonl").write_text(json.dumps(note) + "\n", encoding="utf-8")
+
+    result = _run(tmp_path, "show", note["id"], "--format", "yaml")
+    assert result.returncode == 0, result.stderr
+    assert 'text: "café\\u0085next\\u2028line\\u2029end"\n' in result.stdout
+
+
 @pytest.mark.parametrize(
     "format_args",
-    [(), ("--format", "json"), ("--format", "text"), ("--format", "markdown")],
-    ids=["default", "json", "text", "markdown"],
+    [
+        (),
+        ("--format", "json"),
+        ("--format", "text"),
+        ("--format", "markdown"),
+        ("--format", "yaml"),
+    ],
+    ids=["default", "json", "text", "markdown", "yaml"],
 )
 def test_cli_show_unknown_id_fails_with_any_format(tmp_path, format_args):
     _write_show_note(tmp_path)
