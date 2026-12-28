@@ -154,6 +154,7 @@ agent-memory ask "what did the supervisor say"
 # Secrets are redacted before save: api_key = ..., bearer tokens, URL
 # credentials, known token shapes and high-entropy values are stored as
 # [REDACTED] on every write path (CLI, API, MCP, hooks, import, edit).
+python -m agent_memory remember "note for later" --quiet  # save without printing the note
 # The record lists the kinds in redacted_secrets, never the values.
 # AGENT_MEMORY_REDACT_SECRETS=0 opts out; scan-secrets audits old notes.
 # {"id": "a1b2c3d4", "timestamp": "...", "session": "default",
@@ -526,7 +527,7 @@ python -m agent_memory conflicts login.rate_limit
 
 ## Shell completion
 
-Tab-complete subcommands and flags in bash, zsh, Fish and PowerShell. Run the command for your shell.
+Tab-complete subcommands and flags in bash, zsh, Fish, PowerShell and Nushell. Run the command for your shell.
 
 ```bash
 agent-memory completion bash > ~/.bash_completion.d/agent-memory
@@ -552,6 +553,18 @@ agent-memory completion powershell | Set-Content -Encoding utf8 ./agent-memory-c
 Press Tab after `agent-memory hooks sess` to complete a nested command, or after
 `--store`, `--out` or `--from-file` and a space to complete a path. To load the script
 in future sessions, dot-source its full path from your PowerShell profile.
+
+For Nushell, generate a native completion module and import its extern declarations.
+Use a different filename from the command itself.
+
+```nu
+agent-memory completion nushell | save --force agent-memory-completions.nu
+use agent-memory-completions.nu *
+```
+
+Nushell completes command names (including aliases and nested commands), flags,
+supported shell names and file paths. Add a `use` statement with the module's
+full path to your Nushell configuration to load it in future sessions.
 
 An unsupported shell name prints an error and exits with code 2.
 
@@ -967,12 +980,16 @@ Inspect the effective settings and update the config file from the CLI:
 ```bash
 python -m agent_memory config show
 python -m agent_memory config show --json
+python -m agent_memory config show session
+python -m agent_memory config show store --json
 python -m agent_memory config set session work
 python -m agent_memory config set store ~/.local/share/agent-memory/memory.jsonl
 python -m agent_memory config unset session
 ```
 
 `config show --json` prints a single JSON object with `store`, `store_source`, `session` and `session_source`. It uses the same precedence as the text output and omits unrelated configuration keys.
+
+`config show <key>` prints just the effective value of `store` or `session`. With `--json`, it prints that value as a JSON string. An unknown key exits with code 2.
 
 `config set` expects a non-empty file path for `store` or a non-empty name for `session`. It reports which config file it updates. A missing store directory triggers a warning on stderr, but the command still saves the path and exits 0. It checks relative paths from the current working directory and expands `~` for the check only.
 

@@ -8,8 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `sync --dry-run` previews a sync from the last fetched branch without contacting the remote or changing the store (#445).
+- `remember --quiet` saves the note without printing it. Warnings and errors still go to stderr.
+- `config show <key>` prints a single effective setting (`store` or `session`) as text or JSON (#443).
 - `stats --by-session` lists just the note counts per session and works with `--days`, `--top` and `--json` (#394).
+- `sync --dry-run` previews a sync from the last fetched branch without contacting the remote or changing the store (#445).
 - `graph --session NAME` limits JSON neighbours and DOT graphs to one session (#436).
 
 - One-command setup: `agent-memory start` creates the store,
@@ -35,6 +37,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   names stay for scripts and existing habits. Help and shell
   completion (bash, zsh, fish, powershell) list both. Created by
   Umesh Tharuka Malaviarachchi at Histic and Xylos Labs.
+
+- Nushell completion: `agent-memory completion nushell` generates an
+  importable module with native completion declarations for commands,
+  aliases, nested commands, flags, choices and paths.
 
 ## [0.15.0] - 2026-12-26
 
