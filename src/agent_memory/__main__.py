@@ -1409,8 +1409,8 @@ def cmd_stats(args) -> int:
         untagged = 0 if by_session else summary_mod.count_untagged(records, days=args.days)
         if args.json:
                 breakdown = {key: counts}
-                if not by_session:
-                    breakdown["untagged"] = untagged
+            if not by_session:
+                breakdown["untagged"] = untagged
             if "other" in result:
                 breakdown["other"] = result["other"][key]
             _print_json(breakdown, single_line=True)
@@ -1418,10 +1418,10 @@ def cmd_stats(args) -> int:
         if not counts and not untagged:
             print("No sessions found." if by_session else "No tags found.")
             return 0
-            for name, count in counts.items():
-                print(f"{name}: {count}")
+        for name, count in counts.items():
+            print(f"{name}: {count}")
         if "other" in result and result["other"][key]:
-                label = "(other sessions)" if by_session else "other"
+            label = "(other sessions)" if by_session else "other"
             print(f"{label}: {result['other'][key]}")
         if untagged:
             print(f"(untagged): {untagged}")
