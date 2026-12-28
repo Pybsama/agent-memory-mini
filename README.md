@@ -263,6 +263,7 @@ python -m agent_memory recall --embed "car"
 # not. Preview first with --dry-run; --rules forces the heuristic and
 # --no-fallback fails instead of falling back
 python -m agent_memory extract --from-file chat.txt --dry-run
+python -m agent_memory extract --from-file chat.txt --dry-run --limit 3
 python -m agent_memory extract --from-file chat.txt
 python -m agent_memory extract "I live in Colombo. We decided to use PostgreSQL." --rules
 
@@ -387,6 +388,8 @@ python -m agent_memory export --format jsonl --out notes.jsonl
 # decision metadata is not restored, and invalid lines are skipped.
 # CSV needs a text header. Optional tags use semicolons; session defaults to default.
 python -m agent_memory import notes.csv --dry-run
+# Add tags while preserving tags already present in the imported notes.
+python -m agent_memory import notes.csv --tags migrated,archive
 python -m agent_memory import notes.csv
 # Notion database CSV requires Name or Title. Optional Text follows the title
 # after a blank line. Tags are comma-separated and Session defaults to default.
@@ -464,6 +467,7 @@ python -m agent_memory stats --days 30
 python -m agent_memory stats --days 30 --top 5
 python -m agent_memory stats --by-session --days 7 --top 3
 python -m agent_memory stats --json   # one line, for scripts
+python -m agent_memory stats --format markdown
 # An empty store prints zeros (oldest/newest are null) and exits with code 0
 
 # Preview a date-based deletion without changing the store

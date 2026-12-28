@@ -86,6 +86,32 @@ def test_import_valid_lines_keep_text_tags_session_and_regenerate_ids(tmp_path):
     assert "oldid001" not in ids and "oldid002" not in ids
 
 
+def test_import_tags_are_added_to_existing_and_untagged_notes(tmp_path):
+    source = tmp_path / "notes.jsonl"
+    _write_jsonl(
+        source,
+        [
+            json.dumps({"text": "first note", "tags": ["bug", "auth"]}),
+            json.dumps({"text": "second note"}),
+        ],
+    )
+    invalid = _run(tmp_path, "import", str(source), "--tags", " , ")
+    assert invalid.returncode == 2
+    assert "must contain at least one tag" in invalid.stderr
+    assert not (tmp_path / "memory.jsonl").exists()
+
+    preview = _run(tmp_path, "import", str(source), "--tags", " Bug ,Release", "--dry-run")
+    assert preview.returncode == 0, preview.stderr
+    assert not (tmp_path / "memory.jsonl").exists()
+
+    result = _run(tmp_path, "import", str(source), "--tags", " Bug ,Release")
+    assert result.returncode == 0, result.stderr
+    assert [record["tags"] for record in _store_records(tmp_path)] == [
+        ["auth", "bug", "release"],
+        ["bug", "release"],
+    ]
+
+
 def test_import_invalid_lines_reported_by_line_number_and_skipped(tmp_path):
     source = tmp_path / "notes.jsonl"
     _write_jsonl(
