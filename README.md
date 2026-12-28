@@ -453,6 +453,7 @@ python -m agent_memory stats
 # the store file size is always the whole file)
 python -m agent_memory stats --days 30
 python -m agent_memory stats --days 30 --top 5
+python -m agent_memory stats --by-session --days 7 --top 3
 python -m agent_memory stats --json   # one line, for scripts
 # An empty store prints zeros (oldest/newest are null) and exits with code 0
 
@@ -525,7 +526,7 @@ python -m agent_memory conflicts login.rate_limit
 
 ## Shell completion
 
-Tab-complete subcommands and flags in bash, zsh, Fish and PowerShell. Run the command for your shell.
+Tab-complete subcommands and flags in bash, zsh, Fish, PowerShell and Nushell. Run the command for your shell.
 
 ```bash
 agent-memory completion bash > ~/.bash_completion.d/agent-memory
@@ -552,6 +553,18 @@ Press Tab after `agent-memory hooks sess` to complete a nested command, or after
 `--store`, `--out` or `--from-file` and a space to complete a path. To load the script
 in future sessions, dot-source its full path from your PowerShell profile.
 
+For Nushell, generate a native completion module and import its extern declarations.
+Use a different filename from the command itself.
+
+```nu
+agent-memory completion nushell | save --force agent-memory-completions.nu
+use agent-memory-completions.nu *
+```
+
+Nushell completes command names (including aliases and nested commands), flags,
+supported shell names and file paths. Add a `use` statement with the module's
+full path to your Nushell configuration to load it in future sessions.
+
 An unsupported shell name prints an error and exits with code 2.
 
 ## Memory graph
@@ -566,6 +579,8 @@ agent-memory remember "login rate limit is 5" --tags auth
 agent-memory remember "mobile login allows 3" --link a1b2c3d4
 agent-memory graph a1b2c3d4            # neighbours, with depth and weight
 agent-memory graph a1b2c3d4 --depth 2  # walk two hops
+agent-memory graph a1b2c3d4 --session work  # neighbours within work
+agent-memory graph --session work --format dot > work.dot
 agent-memory graph --format dot > memory.dot  # export the whole graph
 agent-memory graph a1b2c3d4 --depth 2 --format dot > nearby.dot
 agent-memory recall "rate limit" --graph
@@ -575,6 +590,11 @@ agent-memory recall "rate limit" --graph
 render the graph with Graphviz, for example `dot -Tsvg memory.dot -o memory.svg`.
 The DOT file includes note IDs (even isolated ones), edge weights and link
 or tag labels, not note text. Review IDs and tags before sharing it.
+
+By default `graph` includes all sessions. With `--session NAME`, only notes
+in that session count when resolving ID prefixes, weighing tags and walking
+links. A starting note outside the session gives an error. Without a starting
+note, DOT includes every note in the selected session, even isolated ones.
 
 Edges come from explicit links (weight 1.0) and from shared tags,
 computed at query time - a shared tag weighs less the more notes carry
@@ -1031,6 +1051,13 @@ unchanged. With `--top`, the result also includes an `other` object. For example
 `"other": {"by_session": 4, "by_tag": 7}` means the omitted sessions account for four notes
 and the omitted tags occur seven times. A note can have several tags. Keeping these counts
 separate lets you use `other` as a regular tag or session name. N must be a positive integer.
+
+Use `stats --by-session` for just the session counts, ordered by count descending and
+then by name. You can combine it with `--days`, `--top` and `--json`. With `--top`,
+the text report groups omitted notes under `(other sessions)`. For example, the
+one-line JSON report `{"by_session": {"work": 5}, "other": 2}` means five notes
+belong to the top session and two to the remaining sessions. Choose either
+`--by-session` or `--by-tag` for a single breakdown.
 
 **Compact.** `compact --before DATE` summarises notes dated strictly before the date (a note dated on the date itself is kept) into one extractive summary note per session, or per tag with `--group-by tag`. Each summary note lists the note texts it covers and records their ids in its text and in a `compacted_from` field, and it carries the `compacted` tag. The originals are copied to an archive file next to the store (`memory.archive.jsonl` for the default store) and stay in the live store unless `--delete-originals` is passed, so nothing is lost either way. `--dry-run` prints what would be compacted and changes nothing: alongside the per-group breakdown, the JSON report carries a flat `would_archive_count` and `would_archive_ids` for every original that would be archived, plus `would_delete_originals`, `would_delete_originals_count` and `would_delete_originals_ids` previewing the removal when `--delete-originals` is also passed (all empty or false without it, and when nothing matches). A note in several tag groups is still counted once in these flat lists, and `archived` stays 0 because nothing was written.
 
