@@ -453,6 +453,7 @@ python -m agent_memory stats
 # the store file size is always the whole file)
 python -m agent_memory stats --days 30
 python -m agent_memory stats --days 30 --top 5
+python -m agent_memory stats --by-session --days 7 --top 3
 python -m agent_memory stats --json   # one line, for scripts
 # An empty store prints zeros (oldest/newest are null) and exits with code 0
 
@@ -1034,6 +1035,13 @@ unchanged. With `--top`, the result also includes an `other` object. For example
 `"other": {"by_session": 4, "by_tag": 7}` means the omitted sessions account for four notes
 and the omitted tags occur seven times. A note can have several tags. Keeping these counts
 separate lets you use `other` as a regular tag or session name. N must be a positive integer.
+
+Use `stats --by-session` for just the session counts, ordered by count descending and
+then by name. You can combine it with `--days`, `--top` and `--json`. With `--top`,
+the text report groups omitted notes under `(other sessions)`. For example, the
+one-line JSON report `{"by_session": {"work": 5}, "other": 2}` means five notes
+belong to the top session and two to the remaining sessions. Choose either
+`--by-session` or `--by-tag` for a single breakdown.
 
 **Compact.** `compact --before DATE` summarises notes dated strictly before the date (a note dated on the date itself is kept) into one extractive summary note per session, or per tag with `--group-by tag`. Each summary note lists the note texts it covers and records their ids in its text and in a `compacted_from` field, and it carries the `compacted` tag. The originals are copied to an archive file next to the store (`memory.archive.jsonl` for the default store) and stay in the live store unless `--delete-originals` is passed, so nothing is lost either way. `--dry-run` prints what would be compacted and changes nothing: alongside the per-group breakdown, the JSON report carries a flat `would_archive_count` and `would_archive_ids` for every original that would be archived, plus `would_delete_originals`, `would_delete_originals_count` and `would_delete_originals_ids` previewing the removal when `--delete-originals` is also passed (all empty or false without it, and when nothing matches). A note in several tag groups is still counted once in these flat lists, and `archived` stays 0 because nothing was written.
 
