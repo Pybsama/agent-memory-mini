@@ -1,5 +1,6 @@
 """Tests for `backup --list`: see the available backups (#326)."""
 
+import json
 import os
 import subprocess
 import sys
@@ -28,6 +29,23 @@ def _seed_backups(tmp_path):
     os.utime(older, (1_767_258_000, 1_767_258_000))  # 2026-01-01 09:00 UTC
     os.utime(newer, (1_767_430_800, 1_767_430_800))  # 2026-01-03 09:00 UTC
     return older, newer
+
+
+def test_backups_json_lists_metadata_and_refuses_cleanup(tmp_path):
+    empty = _run(tmp_path, "backups", "--json")
+    assert empty.returncode == 0, empty.stderr
+    assert json.loads(empty.stdout) == []
+    older, newer = _seed_backups(tmp_path)
+    result = _run(tmp_path, "backups", "--json")
+    assert result.returncode == 0, result.stderr
+    records = json.loads(result.stdout)
+    assert [r["name"] for r in records] == [newer.name, older.name]
+    assert records[0]["size_bytes"] == newer.stat().st_size
+    assert records[0]["modified_at"] == "2026-01-03T09:00:00+00:00"
+    invalid = _run(tmp_path, "backups", "--json", "--clean", "--older-than", "1d", "--yes")
+    assert invalid.returncode == 2
+    assert "--json" in invalid.stderr
+    assert older.is_file() and newer.is_file()
 
 
 def test_backup_list_shows_name_date_and_size_newest_first(tmp_path):
