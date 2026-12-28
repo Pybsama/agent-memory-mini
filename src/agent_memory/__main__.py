@@ -1140,6 +1140,9 @@ def _print_recall_text(text: str, out: str | None = None) -> int:
 
 
 def cmd_graph(args) -> int:
+    if args.session is not None and not args.session.strip():
+        print("error: --session must not be empty", file=sys.stderr)
+        return 2
     if args.json and args.format != "json":
         print(f"error: --json cannot be combined with --format {args.format}", file=sys.stderr)
         return 2
@@ -1154,6 +1157,8 @@ def cmd_graph(args) -> int:
         print("error: --depth must be a positive integer", file=sys.stderr)
         return 2
     records = store_mod.load_all(_store_path(args), passphrase=_passphrase_for(_store_path(args)))
+    if args.session is not None:
+        records = [r for r in records if summary_mod.record_session(r) == args.session]
     try:
         if args.format == "dot":
             print(graph_mod.to_dot(records, args.record_id, depth=depth))
@@ -1162,9 +1167,10 @@ def cmd_graph(args) -> int:
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    note = store_mod.find(
-        _store_path(args), args.record_id, passphrase=_passphrase_for(_store_path(args))
-    )
+    note = store_mod.find_in_records(records, args.record_id)
+    if args.session is not None and note and note.get("links"):
+        links = [link for link in note["links"] if store_mod.find_in_records(records, link)]
+        note = {**note, "links": links}
     _print_json(
         {
             "note": note,
@@ -4011,6 +4017,7 @@ def build_parser() -> argparse.ArgumentParser:
         "record_id", nargs="?", help="Note id or unique prefix. Omit for the full DOT graph."
     )
     p.add_argument("--depth", type=int, help="Hops to walk from the note (default: 1).")
+    p.add_argument("--session", help="Limit the graph to one session (default: all sessions).")
     p.add_argument(
         "--format", choices=("json", "dot"), default="json", help="JSON (default) or Graphviz DOT."
     )

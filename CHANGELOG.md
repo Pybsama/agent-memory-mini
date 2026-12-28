@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `stats --by-session` lists just the note counts per session and works with `--days`, `--top` and `--json` (#394).
+- `graph --session NAME` limits JSON neighbours and DOT graphs to one session (#436).
+
 - One-command setup: `agent-memory start` creates the store,
   detects and configures MCP clients (Claude Code, Cursor, VS Code,
   Codex), installs the auto-capture hooks, and saves one welcome

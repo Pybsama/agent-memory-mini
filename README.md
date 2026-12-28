@@ -567,6 +567,8 @@ agent-memory remember "login rate limit is 5" --tags auth
 agent-memory remember "mobile login allows 3" --link a1b2c3d4
 agent-memory graph a1b2c3d4            # neighbours, with depth and weight
 agent-memory graph a1b2c3d4 --depth 2  # walk two hops
+agent-memory graph a1b2c3d4 --session work  # neighbours within work
+agent-memory graph --session work --format dot > work.dot
 agent-memory graph --format dot > memory.dot  # export the whole graph
 agent-memory graph a1b2c3d4 --depth 2 --format dot > nearby.dot
 agent-memory recall "rate limit" --graph
@@ -576,6 +578,11 @@ agent-memory recall "rate limit" --graph
 render the graph with Graphviz, for example `dot -Tsvg memory.dot -o memory.svg`.
 The DOT file includes note IDs (even isolated ones), edge weights and link
 or tag labels, not note text. Review IDs and tags before sharing it.
+
+By default `graph` includes all sessions. With `--session NAME`, only notes
+in that session count when resolving ID prefixes, weighing tags and walking
+links. A starting note outside the session gives an error. Without a starting
+note, DOT includes every note in the selected session, even isolated ones.
 
 Edges come from explicit links (weight 1.0) and from shared tags,
 computed at query time - a shared tag weighs less the more notes carry
