@@ -3026,6 +3026,8 @@ def _clean_backups(store_path: Path, days: int, confirm: bool) -> int:
 
 def cmd_backups(args) -> int:
     if args.clean:
+        if args.json:
+            raise ValueError("--json is only available when listing backups")
         if args.older_than is None:
             raise ValueError("--clean requires --older-than")
         days = store_mod.parse_older_than(args.older_than)
@@ -3034,21 +3036,30 @@ def cmd_backups(args) -> int:
         return _clean_backups(_store_path(args), days, args.yes)
     if args.older_than is not None:
         raise ValueError("--older-than requires --clean")
-    return _list_backups(_store_path(args))
+    return _list_backups(_store_path(args), json_output=args.json)
 
 
-def _list_backups(store_path: Path) -> int:
-    found = False
+def _list_backups(store_path: Path, *, json_output: bool = False) -> int:
+    backups = []
     for path in store_mod.list_backups(store_path):
         try:
             info = path.stat()
         except FileNotFoundError:
             continue
         modified = datetime.fromtimestamp(info.st_mtime, timezone.utc)
-        print(f"{path.name}  {modified:%Y-%m-%d %H:%M:%S} UTC  {info.st_size} bytes")
-        found = True
-    if not found:
+        backups.append((path.name, modified, info.st_size))
+    if json_output:
+        _print_json(
+            [
+                {"name": name, "modified_at": modified.isoformat(), "size_bytes": size}
+                for name, modified, size in backups
+            ]
+        )
+    elif not backups:
         print("No backups found.")
+    else:
+        for name, modified, size in backups:
+            print(f"{name}  {modified:%Y-%m-%d %H:%M:%S} UTC  {size} bytes")
     return 0
 
 
@@ -4729,6 +4740,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--clean", action="store_true", help="Prune old backups with --older-than.")
     p.add_argument("--older-than", metavar="Nd", help="Minimum backup age for --clean (e.g. 30d).")
     p.add_argument("--yes", action="store_true", help="Confirm bulk deletion without prompting.")
+    p.add_argument(
+        "--json", action="store_true", help="List backups as JSON; cannot be used with --clean."
+    )
     p.set_defaults(func=cmd_backups)
 
     p = sub.add_parser(
