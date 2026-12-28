@@ -1401,8 +1401,8 @@ def cmd_stats(args) -> int:
         return 0
 
     by_session = getattr(args, "by_session", False)
-        if not by_session and not getattr(args, "by_tag", False):
-            _print_json(result, single_line=args.json)
+    if not by_session and not getattr(args, "by_tag", False):
+        _print_json(result, single_line=args.json)
             return 0
         key = "by_session" if by_session else "by_tag"
         counts = result[key]
