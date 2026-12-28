@@ -37,6 +37,21 @@ def _run(tmp_path, *args, store_path=None, input_text=None, extra_env=None):
     )
 
 
+def test_cli_remember_quiet_saves_without_printing(tmp_path):
+    regular = _run(tmp_path, "remember", "regular")
+    assert json.loads(regular.stdout)["text"] == "regular"
+    result = _run(tmp_path, "remember", "silent", "--quiet")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    store = tmp_path / "memory.jsonl"
+    before = store.read_bytes()
+    assert json.loads(before.splitlines()[-1])["text"] == "silent"
+    invalid = _run(tmp_path, "remember", "--quiet")
+    assert invalid.returncode == 2
+    assert "remember requires text" in invalid.stderr
+    assert store.read_bytes() == before
+
+
 def test_cli_version_without_subcommand(tmp_path):
     result = _run(tmp_path, "--version")
     assert result.returncode == 0, result.stderr
