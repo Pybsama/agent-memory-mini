@@ -1996,6 +1996,7 @@ def cmd_import(args) -> int:
     extra_tags = store_mod.normalize_tags(args.tags.split(",")) if args.tags is not None else []
     if args.tags is not None and not extra_tags:
         print("error: --tags must contain at least one tag", file=sys.stderr)
+        return 2
     session = args.session.strip() if args.session is not None else None
     if session == "":
         print("error: --session must not be empty", file=sys.stderr)
