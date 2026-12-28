@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `import --session NAME` assigns every imported note to one session.
 - `edit --quiet` updates the note without printing the result.
 - `sessions --limit N` shows the first N sessions after sorting.
 - `remember --quiet` saves the note without printing it. Warnings and errors still go to stderr.
