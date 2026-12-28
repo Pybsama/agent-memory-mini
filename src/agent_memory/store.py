@@ -569,7 +569,11 @@ def _find_record_index(records: list, record_id: str) -> int | None:
 
 def find(store_path: Path, record_id: str, passphrase: str | None = None) -> dict | None:
     """Read one record by id or unique id prefix without modifying the store."""
-    records = load_all(store_path, passphrase=passphrase)
+    return find_in_records(load_all(store_path, passphrase=passphrase), record_id)
+
+
+def find_in_records(records: list, record_id: str) -> dict | None:
+    """Resolve an id or unique prefix within an already loaded set of records."""
     index = _find_record_index(records, record_id)
     return records[index] if index is not None else None
 
@@ -583,16 +587,17 @@ def update(
     *,
     append_text: str | None = None,
     remove_tag: str | None = None,
+    add_tag: str | None = None,
 ) -> dict | None:
     """Update a note by id or unique id prefix. Returns the updated record.
 
     Supply `text` to replace the note or `append_text` to add a line.
-    Either may be combined with `tags` (replaces all tags) or
-    `remove_tag` (drops one normalized tag from the existing tags). The
+    Either may be combined with `tags` (replaces all tags), `remove_tag`
+    (drops one normalized tag) or `add_tag` (preserves all existing tags). The
     edit stamps `updated_at` with the current time, which git sync uses to
     pick the newest version when the same note was edited on two
     machines. Returns None when no unique note matches. Raises
-    ValueError on empty text, empty `remove_tag`, or conflicting options.
+    ValueError on empty text, an empty tag, or conflicting options.
     """
     if not (record_id or "").strip():
         return None
@@ -604,6 +609,7 @@ def update(
         if not append_text.strip():
             raise ValueError("append text must not be empty")
     target_remove_tag: str | None = None
+    target_add_tags: list[str] = []
     if remove_tag is not None:
         if tags is not None:
             raise ValueError("cannot combine tags and remove_tag")
@@ -611,6 +617,12 @@ def update(
         if not normalized_remove:
             raise ValueError("remove-tag must not be empty")
         target_remove_tag = normalized_remove[0]
+    if add_tag is not None:
+        if tags is not None or remove_tag is not None:
+            raise ValueError("cannot combine add_tag with tags or remove_tag")
+        target_add_tags = normalize_tags([add_tag])
+        if not target_add_tags:
+            raise ValueError("add-tag must not be empty")
     with locking_mod.acquire(store_path):
         records = load_all(store_path, passphrase=passphrase)
         index = _find_record_index(records, record_id)
@@ -637,6 +649,8 @@ def update(
         elif target_remove_tag is not None:
             existing = normalize_tags(record.get("tags") or [])
             record["tags"] = [t for t in existing if t != target_remove_tag]
+        elif target_add_tags:
+            record["tags"] = normalize_tags([*(record.get("tags") or []), *target_add_tags])
         record["updated_at"] = _now_iso()
         records[index] = record
         _write_all(store_path, records, passphrase=passphrase)
