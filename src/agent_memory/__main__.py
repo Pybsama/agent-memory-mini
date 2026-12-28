@@ -1398,9 +1398,9 @@ def cmd_stats(args) -> int:
             print(f"other: {result['other']['by_tag']}")
         if untagged:
             print(f"(untagged): {untagged}")
-          return 0
+        return 0
 
-        by_session = getattr(args, "by_session", False)
+    by_session = getattr(args, "by_session", False)
         if not by_session and not getattr(args, "by_tag", False):
             _print_json(result, single_line=args.json)
             return 0
