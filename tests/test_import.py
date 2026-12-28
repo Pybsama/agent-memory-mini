@@ -32,6 +32,21 @@ def _store_records(tmp_path):
     ]
 
 
+def test_import_session_overrides_input_session(tmp_path):
+    source = tmp_path / "notes.jsonl"
+    _write_jsonl(source, ['{"text":"test note","session":"source"}', '{"text":"no session"}'])
+    invalid = _run(tmp_path, "import", str(source), "--session", "")
+    assert invalid.returncode == 2
+    assert "--session" in invalid.stderr
+    assert not (tmp_path / "memory.jsonl").exists()
+    preview = _run(tmp_path, "import", str(source), "--session", "target", "--dry-run")
+    assert preview.returncode == 0, preview.stderr
+    assert not (tmp_path / "memory.jsonl").exists()
+    result = _run(tmp_path, "import", str(source), "--session", "target")
+    assert result.returncode == 0, result.stderr
+    assert [r["session"] for r in _store_records(tmp_path)] == ["target", "target"]
+
+
 def test_import_valid_lines_keep_text_tags_session_and_regenerate_ids(tmp_path):
     source = tmp_path / "notes.jsonl"
     _write_jsonl(
