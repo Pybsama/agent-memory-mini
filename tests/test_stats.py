@@ -168,11 +168,11 @@ def test_stats_by_session_orders_counts_and_includes_the_default(tmp_path):
           tmp_path,
           [
               _record("a", stamp, session="zoo"),
-            _record("b", stamp, session="work"),
-              _record("c", stamp, session=""),
-              _record("d", stamp, session="work"),
+             _record("b", stamp, session="work"),
+            _record("c", stamp, session=""),
+            _record("d", stamp, session="work"),
               _record("e", stamp, session="art"),
-        ],
+          ],
         )
       result = _run(tmp_path, "stats", "--by-session")
       assert result.returncode == 0, result.stderr
