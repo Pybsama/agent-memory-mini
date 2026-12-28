@@ -88,6 +88,7 @@ python -m agent_memory backup --verify --out snapshots/memory.jsonl
 
 # List backups by modification time, newest first, with UTC dates and sizes
 python -m agent_memory backup --list  # same listing, read-only, creates nothing
+python -m agent_memory backups --json  # a JSON array with name, modified_at and size_bytes
 python -m agent_memory backups
 
 # Preview cleanup by file modification time, then confirm deletion
@@ -154,6 +155,7 @@ agent-memory ask "what did the supervisor say"
 # Secrets are redacted before save: api_key = ..., bearer tokens, URL
 # credentials, known token shapes and high-entropy values are stored as
 # [REDACTED] on every write path (CLI, API, MCP, hooks, import, edit).
+python -m agent_memory remember "note for later" --quiet  # save without printing the note
 # The record lists the kinds in redacted_secrets, never the values.
 # AGENT_MEMORY_REDACT_SECRETS=0 opts out; scan-secrets audits old notes.
 # {"id": "a1b2c3d4", "timestamp": "...", "session": "default",
@@ -291,6 +293,7 @@ python -m agent_memory list --sort title
 python -m agent_memory sessions
 python -m agent_memory sessions --sort count   # most notes first, ties by name
 python -m agent_memory sessions --sort name    # alphabetical
+python -m agent_memory sessions --sort count --limit 5  # five most active sessions
 python -m agent_memory sessions --json         # same counts on one line, for scripts
 python -m agent_memory sessions rename work office   # move every note in one session
 
@@ -389,6 +392,7 @@ python -m agent_memory import notion.csv --format notion-csv --dry-run
 python -m agent_memory import notion.csv --format notion-csv
 # Other file extensions are read as JSONL, while .md is read as the Markdown export format.
 python -m agent_memory import notes.jsonl
+python -m agent_memory import notes.jsonl --session imported  # override the input sessions
 # Round-trip a Markdown export back in: text, tags and session are preserved.
 python -m agent_memory import notes.md --format markdown
 # Import plain text notes separated by blank lines (multiline notes supported).
@@ -401,6 +405,7 @@ python -m agent_memory import notes.jsonl --dry-run
 # Export a JSON array, or filter exported notes by tag
 python -m agent_memory export --format json --out notes.json
 python -m agent_memory export --tag auth --out auth-tagged.csv
+python -m agent_memory export --format json --tag auth --limit 10
 
 # Export a standalone HTML page to view or share in a browser
 # (note text, tags and titles are HTML-escaped)
@@ -453,6 +458,7 @@ python -m agent_memory stats
 # the store file size is always the whole file)
 python -m agent_memory stats --days 30
 python -m agent_memory stats --days 30 --top 5
+python -m agent_memory stats --by-session --days 7 --top 3
 python -m agent_memory stats --json   # one line, for scripts
 python -m agent_memory stats --format markdown
 # An empty store prints zeros (oldest/newest are null) and exits with code 0
@@ -480,8 +486,11 @@ python -m agent_memory edit a1b2c3d4 --text "fixed login bug properly"
 # Append a line without replacing the original text
 python -m agent_memory edit a1b2c3d4 --append "verified in staging"
 python -m agent_memory edit a1b2 --tags bug,auth
+# Add one tag while keeping existing tags
+python -m agent_memory edit a1b2 --add-tag release
 # Remove one tag while keeping the remaining tags
 python -m agent_memory edit a1b2 --remove-tag auth
+python -m agent_memory edit a1b2 --append "tested locally" --quiet  # update without printing the note
 
 # Preview compacting notes dated before a date (changes nothing)
 python -m agent_memory compact --before 2026-01-01 --dry-run
@@ -526,7 +535,7 @@ python -m agent_memory conflicts login.rate_limit
 
 ## Shell completion
 
-Tab-complete subcommands and flags in bash, zsh, Fish and PowerShell. Run the command for your shell.
+Tab-complete subcommands and flags in bash, zsh, Fish, PowerShell and Nushell. Run the command for your shell.
 
 ```bash
 agent-memory completion bash > ~/.bash_completion.d/agent-memory
@@ -553,6 +562,18 @@ Press Tab after `agent-memory hooks sess` to complete a nested command, or after
 `--store`, `--out` or `--from-file` and a space to complete a path. To load the script
 in future sessions, dot-source its full path from your PowerShell profile.
 
+For Nushell, generate a native completion module and import its extern declarations.
+Use a different filename from the command itself.
+
+```nu
+agent-memory completion nushell | save --force agent-memory-completions.nu
+use agent-memory-completions.nu *
+```
+
+Nushell completes command names (including aliases and nested commands), flags,
+supported shell names and file paths. Add a `use` statement with the module's
+full path to your Nushell configuration to load it in future sessions.
+
 An unsupported shell name prints an error and exits with code 2.
 
 ## Memory graph
@@ -567,6 +588,8 @@ agent-memory remember "login rate limit is 5" --tags auth
 agent-memory remember "mobile login allows 3" --link a1b2c3d4
 agent-memory graph a1b2c3d4            # neighbours, with depth and weight
 agent-memory graph a1b2c3d4 --depth 2  # walk two hops
+agent-memory graph a1b2c3d4 --session work  # neighbours within work
+agent-memory graph --session work --format dot > work.dot
 agent-memory graph --format dot > memory.dot  # export the whole graph
 agent-memory graph a1b2c3d4 --depth 2 --format dot > nearby.dot
 agent-memory recall "rate limit" --graph
@@ -576,6 +599,11 @@ agent-memory recall "rate limit" --graph
 render the graph with Graphviz, for example `dot -Tsvg memory.dot -o memory.svg`.
 The DOT file includes note IDs (even isolated ones), edge weights and link
 or tag labels, not note text. Review IDs and tags before sharing it.
+
+By default `graph` includes all sessions. With `--session NAME`, only notes
+in that session count when resolving ID prefixes, weighing tags and walking
+links. A starting note outside the session gives an error. Without a starting
+note, DOT includes every note in the selected session, even isolated ones.
 
 Edges come from explicit links (weight 1.0) and from shared tags,
 computed at query time - a shared tag weighs less the more notes carry
@@ -953,12 +981,16 @@ Inspect the effective settings and update the config file from the CLI:
 ```bash
 python -m agent_memory config show
 python -m agent_memory config show --json
+python -m agent_memory config show session
+python -m agent_memory config show store --json
 python -m agent_memory config set session work
 python -m agent_memory config set store ~/.local/share/agent-memory/memory.jsonl
 python -m agent_memory config unset session
 ```
 
 `config show --json` prints a single JSON object with `store`, `store_source`, `session` and `session_source`. It uses the same precedence as the text output and omits unrelated configuration keys.
+
+`config show <key>` prints just the effective value of `store` or `session`. With `--json`, it prints that value as a JSON string. An unknown key exits with code 2.
 
 `config set` expects a non-empty file path for `store` or a non-empty name for `session`. It reports which config file it updates. A missing store directory triggers a warning on stderr, but the command still saves the path and exits 0. It checks relative paths from the current working directory and expands `~` for the check only.
 
@@ -1028,6 +1060,13 @@ unchanged. With `--top`, the result also includes an `other` object. For example
 `"other": {"by_session": 4, "by_tag": 7}` means the omitted sessions account for four notes
 and the omitted tags occur seven times. A note can have several tags. Keeping these counts
 separate lets you use `other` as a regular tag or session name. N must be a positive integer.
+
+Use `stats --by-session` for just the session counts, ordered by count descending and
+then by name. You can combine it with `--days`, `--top` and `--json`. With `--top`,
+the text report groups omitted notes under `(other sessions)`. For example, the
+one-line JSON report `{"by_session": {"work": 5}, "other": 2}` means five notes
+belong to the top session and two to the remaining sessions. Choose either
+`--by-session` or `--by-tag` for a single breakdown.
 
 **Compact.** `compact --before DATE` summarises notes dated strictly before the date (a note dated on the date itself is kept) into one extractive summary note per session, or per tag with `--group-by tag`. Each summary note lists the note texts it covers and records their ids in its text and in a `compacted_from` field, and it carries the `compacted` tag. The originals are copied to an archive file next to the store (`memory.archive.jsonl` for the default store) and stay in the live store unless `--delete-originals` is passed, so nothing is lost either way. `--dry-run` prints what would be compacted and changes nothing: alongside the per-group breakdown, the JSON report carries a flat `would_archive_count` and `would_archive_ids` for every original that would be archived, plus `would_delete_originals`, `would_delete_originals_count` and `would_delete_originals_ids` previewing the removal when `--delete-originals` is also passed (all empty or false without it, and when nothing matches). A note in several tag groups is still counted once in these flat lists, and `archived` stays 0 because nothing was written.
 

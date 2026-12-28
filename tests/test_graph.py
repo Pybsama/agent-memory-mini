@@ -195,6 +195,57 @@ def test_cli_graph_dot_links_tags_and_isolated_notes(tmp_path, capsys):
     assert '"bbbb" -- "cccc"' in two and '"dddd"' not in two
 
 
+def test_cli_graph_session_scopes_prefix_and_traversal(tmp_path, capsys):
+    path = tmp_path / "memory.jsonl"
+    records = [
+        _rec("aa11", "start", links=["bb11", "aa22"]),
+        _rec("bb11", "nearby"),
+        dict(_rec("aa22", "bridge", links=["cc11"]), session="other"),
+        _rec("cc11", "behind the bridge"),
+    ]
+    original = "".join(json.dumps(r) + "\n" for r in records)
+    path.write_text(original, encoding="utf-8")
+    args = ("--store", str(path), "graph", "--depth", "2")
+    code, out, err = _run(capsys, *args, "aa11")
+    assert (code, err) == (0, "")
+    assert {n["id"] for n in json.loads(out)["neighbours"]} == {"bb11", "aa22", "cc11"}
+
+    scoped = (*args, "aa", "--session", "default")
+    code, out, err = _run(capsys, *scoped, "--json")
+    assert (code, err) == (0, "")
+    payload = json.loads(out)
+    assert payload["note"]["id"] == "aa11"
+    assert payload["note"]["links"] == ["bb11"]
+    assert [n["id"] for n in payload["neighbours"]] == ["bb11"]
+    code, out, err = _run(capsys, *scoped, "--format", "dot")
+    assert (code, err) == (0, "")
+    assert '"aa11" -- "bb11"' in out
+    assert "aa22" not in out and "cc11" not in out
+    assert path.read_text(encoding="utf-8") == original
+
+
+def test_cli_graph_session_full_dot_and_invalid_input(tmp_path, capsys):
+    path = tmp_path / "memory.jsonl"
+    records = [
+        dict(_rec("aa11", "isolated"), session="work"),
+        _rec("bb22", "another session", links=["aa11"]),
+    ]
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    args = ("--store", str(path), "graph")
+    assert _run(capsys, *args, "--format", "dot", "--session", "work") == (
+        0,
+        'graph memory {\n  "aa11";\n}\n',
+        "",
+    )
+    for options, message in [
+        (["aa11", "--session", "other"], "no unique note"),
+        (["--format", "dot", "--session", "  "], "--session"),
+    ]:
+        code, out, err = _run(capsys, *args, *options)
+        assert (code, out) == (2, "")
+        assert message in err
+
+
 def test_graph_dot_quotes_ids_and_edge_labels():
     tag = 'a"b\\c\nd'
     records = [
