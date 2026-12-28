@@ -297,16 +297,20 @@ def _print_json_out(obj, *, single_line: bool = False, out: str | None = None) -
     *out* are created when needed. Returns 0, or 2 after printing a clear
     error when the file cannot be written.
     """
-    text = json.dumps(obj, indent=None if single_line else 2, ensure_ascii=False)
+    text = json.dumps(obj, indent=None if single_line else 2, ensure_ascii=False) + "\n"
+    return _print_text_out(text, out)
+
+
+def _print_text_out(text: str, out: str | None) -> int:
     if out is not None:
         try:
             target = Path(out)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text + "\n", encoding="utf-8")
+            target.write_text(text, encoding="utf-8")
         except OSError as exc:
             print(f"error: cannot write {out}: {exc}", file=sys.stderr)
             return 2
-    print(text)
+    print(text, end="")
     return 0
 
 
@@ -584,11 +588,15 @@ def cmd_remember(args) -> int:
         _maybe_commit_store(
             _store_path(args), f"remember {record['id']}: {_short_text(record['text'])}"
         )
-    _print_json(record)
+    if not args.quiet:
+        _print_json(record)
     return 0
 
 
 def cmd_extract(args) -> int:
+    if args.limit is not None and not _validate_limit(args.limit):
+        print("error: --limit must be a positive integer", file=sys.stderr)
+        return 2
     sources = [bool(args.text), bool(args.from_file), bool(args.stdin)]
     if sum(sources) != 1:
         print(
@@ -631,12 +639,13 @@ def cmd_extract(args) -> int:
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    facts = result["facts"][: args.limit]
     saved = []
     if not args.dry_run:
         store_path = _store_path(args)
         passphrase = _passphrase_for(store_path)
         extra_tags = [t for t in (args.tags or "").split(",") if t.strip()]
-        for fact in result["facts"]:
+        for fact in facts:
             saved.append(
                 store_mod.append(
                     store_path,
@@ -651,7 +660,7 @@ def cmd_extract(args) -> int:
         "method": result["method"],
         "model": result["model"],
         "dry_run": bool(args.dry_run),
-        "facts": result["facts"],
+        "facts": facts,
         "saved": saved,
     }
     if args.json:
@@ -659,11 +668,11 @@ def cmd_extract(args) -> int:
     else:
         label = result["method"] + (f" ({result['model']})" if result["model"] else "")
         verb = "would save" if args.dry_run else "saved"
-        print(f"Extracted {len(result['facts'])} fact(s) via {label}; {verb}:")
-        for fact in result["facts"]:
+        print(f"Extracted {len(facts)} fact(s) via {label}; {verb}:")
+        for fact in facts:
             tags = f" [{', '.join(fact['tags'])}]" if fact["tags"] else ""
             print(f"- {fact['text']}{tags}")
-        if not result["facts"]:
+        if not facts:
             print("- (none found)")
     return 0
 
@@ -1140,6 +1149,9 @@ def _print_recall_text(text: str, out: str | None = None) -> int:
 
 
 def cmd_graph(args) -> int:
+    if args.session is not None and not args.session.strip():
+        print("error: --session must not be empty", file=sys.stderr)
+        return 2
     if args.json and args.format != "json":
         print(f"error: --json cannot be combined with --format {args.format}", file=sys.stderr)
         return 2
@@ -1154,6 +1166,8 @@ def cmd_graph(args) -> int:
         print("error: --depth must be a positive integer", file=sys.stderr)
         return 2
     records = store_mod.load_all(_store_path(args), passphrase=_passphrase_for(_store_path(args)))
+    if args.session is not None:
+        records = [r for r in records if summary_mod.record_session(r) == args.session]
     try:
         if args.format == "dot":
             print(graph_mod.to_dot(records, args.record_id, depth=depth))
@@ -1162,9 +1176,10 @@ def cmd_graph(args) -> int:
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    note = store_mod.find(
-        _store_path(args), args.record_id, passphrase=_passphrase_for(_store_path(args))
-    )
+    note = store_mod.find_in_records(records, args.record_id)
+    if args.session is not None and note and note.get("links"):
+        links = [link for link in note["links"] if store_mod.find_in_records(records, link)]
+        note = {**note, "links": links}
     _print_json(
         {
             "note": note,
@@ -1297,6 +1312,9 @@ def cmd_summary(args) -> int:
         print("error: --top must be a positive integer", file=sys.stderr)
         return 2
     smart = getattr(args, "smart", False)
+    if args.format == "csv" and (smart or args.json):
+        print("error: --format csv cannot be combined with --smart or --json", file=sys.stderr)
+        return 2
     if not smart and (getattr(args, "limit", None) is not None or getattr(args, "tag", None)):
         print("error: --limit and --tag need --smart", file=sys.stderr)
         return 2
@@ -1326,6 +1344,14 @@ def cmd_summary(args) -> int:
             return 0
         return _print_json_out(result, single_line=args.json, out=args.out)
     result = summary_mod.summarise(records, days=args.days, top=args.top)
+    if args.format == "csv":
+        buffer = io.StringIO()
+        writer = csv.writer(buffer, lineterminator="\n", quoting=csv.QUOTE_NONNUMERIC)
+        writer.writerow(("section", "name", "count"))
+        writer.writerows(("total", key, result[key]) for key in ("total", "recent"))
+        for section in ("by_tag", "by_session", "by_day"):
+            writer.writerows((section, name, count) for name, count in result[section].items())
+        return _print_text_out(buffer.getvalue(), args.out)
     if args.format == "markdown":
         print(summary_mod.render_markdown(result), end="")
         return 0
@@ -1356,6 +1382,12 @@ def cmd_stats(args) -> int:
     if args.top is not None and args.top < 1:
         print("error: --top must be a positive integer", file=sys.stderr)
         return 2
+    markdown = args.format == "markdown"
+    if markdown and (args.json or args.by_tag):
+        print(
+            "error: --format markdown cannot be combined with --json or --by-tag", file=sys.stderr
+        )
+        return 2
     store_path = _store_path(args)
     records = store_mod.load_all(store_path, passphrase=_passphrase_for(store_path))
     try:
@@ -1365,6 +1397,9 @@ def cmd_stats(args) -> int:
     result = summary_mod.store_stats(
         records, days=args.days, store_size_bytes=store_size, top=args.top
     )
+    if markdown:
+        print(summary_mod.render_stats_markdown(result), end="")
+        return 0
     if getattr(args, "by_tag", False):
         untagged = summary_mod.count_untagged(records, days=args.days)
         if args.json:
@@ -1383,17 +1418,47 @@ def cmd_stats(args) -> int:
         if untagged:
             print(f"(untagged): {untagged}")
         return 0
-    _print_json(result, single_line=args.json)
+
+    by_session = getattr(args, "by_session", False)
+    if not by_session and not getattr(args, "by_tag", False):
+        _print_json(result, single_line=args.json)
+        return 0
+    key = "by_session" if by_session else "by_tag"
+    counts = result[key]
+    untagged = 0 if by_session else summary_mod.count_untagged(records, days=args.days)
+    if args.json:
+        breakdown = {key: counts}
+        if not by_session:
+            breakdown["untagged"] = untagged
+        if "other" in result:
+            breakdown["other"] = result["other"][key]
+        _print_json(breakdown, single_line=True)
+        return 0
+    if not counts and not untagged:
+        print("No sessions found." if by_session else "No tags found.")
+        return 0
+    for name, count in counts.items():
+        print(f"{name}: {count}")
+    if "other" in result and result["other"][key]:
+        label = "(other sessions)" if by_session else "other"
+        print(f"{label}: {result['other'][key]}")
+    if untagged:
+        print(f"(untagged): {untagged}")
     return 0
 
 
 def cmd_sessions(args) -> int:
+    if args.limit is not None and args.limit < 1:
+        print("error: --limit must be a positive integer", file=sys.stderr)
+        return 2
     records = store_mod.load_all(_store_path(args), passphrase=_passphrase_for(_store_path(args)))
     counts = summary_mod.count_sessions(records)
     if args.sort == "count":
         counts = dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
     elif args.sort == "name":
         counts = dict(sorted(counts.items(), key=lambda item: item[0]))
+    if args.limit is not None:
+        counts = dict(list(counts.items())[: args.limit])
     _print_json(counts, single_line=args.json)
     return 0
 
@@ -1569,6 +1634,9 @@ def cmd_tags_rename(args) -> int:
 
 
 def cmd_export(args) -> int:
+    if args.limit is not None and args.limit < 1:
+        print("error: --limit must be a positive integer", file=sys.stderr)
+        return 2
     if args.days is not None and args.days < 1:
         print("error: --days must be a positive integer", file=sys.stderr)
         return 2
@@ -1616,6 +1684,8 @@ def cmd_export(args) -> int:
         records = sorted(records, key=handoff_mod._record_time)
     elif args.sort == "title":
         records = sorted(records, key=_note_title_key)
+    if args.limit is not None:
+        records = records[: args.limit]
     if args.format == "obsidian":
         return _export_obsidian(args, records)
     if args.out:
@@ -1945,6 +2015,14 @@ def _csv_records(reader, columns, *, notion: bool = False):
 def cmd_import(args) -> int:
     """Import CSV, JSONL, Markdown or plain text notes, or preview counts."""
     dry_run = bool(getattr(args, "dry_run", False))
+    extra_tags = store_mod.normalize_tags(args.tags.split(",")) if args.tags is not None else []
+    if args.tags is not None and not extra_tags:
+        print("error: --tags must contain at least one tag", file=sys.stderr)
+        return 2
+    session = args.session.strip() if args.session is not None else None
+    if session == "":
+        print("error: --session must not be empty", file=sys.stderr)
+        return 2
     store_path = _store_path(args)
     input_path = Path(args.file)
     if not input_path.exists():
@@ -1987,8 +2065,8 @@ def cmd_import(args) -> int:
             store_mod.append(
                 store_path,
                 value["text"],
-                tags=value.get("tags") or [],
-                session=value.get("session") or "default",
+                tags=[*(value.get("tags") or []), *extra_tags],
+                session=session or value.get("session") or "default",
                 passphrase=passphrase,
             )
         imported += 1
@@ -2044,9 +2122,12 @@ def cmd_show(args) -> int:
 def cmd_edit(args) -> int:
     store_path = _store_path(args)
     passphrase = _passphrase_for(store_path)
-    if args.text is None and args.append is None and args.tags is None and args.remove_tag is None:
+    if all(
+        value is None
+        for value in (args.text, args.append, args.tags, args.remove_tag, args.add_tag)
+    ):
         print(
-            "error: edit requires --text and/or --tags, --append, or --remove-tag",
+            "error: edit requires --text, --append, --tags, --remove-tag, or --add-tag",
             file=sys.stderr,
         )
         return 2
@@ -2058,6 +2139,7 @@ def cmd_edit(args) -> int:
             append_text=args.append,
             tags=args.tags.split(",") if args.tags is not None else None,
             remove_tag=args.remove_tag,
+            add_tag=args.add_tag,
             passphrase=passphrase,
         )
     except ValueError as exc:
@@ -2067,7 +2149,8 @@ def cmd_edit(args) -> int:
         print(f"error: no unique note with id {args.record_id!r}", file=sys.stderr)
         return 2
     _maybe_commit_store(store_path, f"edit {record['id']}: {_short_text(record['text'])}")
-    _print_json(record)
+    if not args.quiet:
+        _print_json(record)
     return 0
 
 
@@ -2159,10 +2242,11 @@ def cmd_forget(args) -> int:
     return 2
 
 
-# Keep the shell candidates in the existing bash, zsh and Fish scripts unchanged.
+# Keep the shell candidates in the existing completion scripts unchanged.
 BASH_ZSH_SHELLS = ("bash", "zsh")
 FISH_SHELLS = (*BASH_ZSH_SHELLS, "fish")
-SUPPORTED_SHELLS = (*FISH_SHELLS, "powershell")
+POWERSHELL_SHELLS = (*FISH_SHELLS, "powershell")
+SUPPORTED_SHELLS = (*POWERSHELL_SHELLS, "nushell")
 
 
 def _iter_subcommands(parser):
@@ -2451,7 +2535,7 @@ def _powershell_completion(parser) -> str:
             collect(f"{path} {name}", child)
 
     collect("agent-memory", parser)
-    commands["agent-memory completion"]["children"] = list(SUPPORTED_SHELLS)
+    commands["agent-memory completion"]["children"] = list(POWERSHELL_SHELLS)
     # Keep the table local to the completer and parse it once when loading the script.
     table = json.dumps(commands, indent=2)
     return """# Generated by agent-memory completion powershell
@@ -2494,6 +2578,54 @@ __COMMANDS__
 """.replace("__COMMANDS__", table)
 
 
+def _nushell_completion(parser) -> str:
+    """Generate native extern declarations, without changing global completion settings."""
+    helpers: dict[tuple[str, ...], str] = {}
+    declarations = []
+
+    def value_type(dest, choices):
+        if choices:
+            values = tuple(choices)
+            if values not in helpers:
+                helpers[values] = f"nu-complete-agent-memory-{len(helpers) + 1}"
+            return f"string@{helpers[values]}"
+        return "path" if dest in ("store", "out", "from_file", "file", "path") else "string"
+
+    def collect(path, sub, description=None):
+        if description:
+            declarations.append(f"# {' '.join(description.splitlines())}")
+        declarations.append(f'export extern "{path}" [')
+        for action in sub._actions:
+            if action.option_strings or isinstance(action, argparse._SubParsersAction):
+                continue
+            choices = SUPPORTED_SHELLS if action.dest == "shell" else action.choices
+            kind = value_type(action.dest, choices)
+            # Optional signatures leave argument validation to the CLI itself.
+            declarations.append(f"    {action.dest}?: {kind}")
+        for spec in _option_specs(sub):
+            options = spec["options"]
+            long_flag = next(flag for flag in options if flag.startswith("--"))
+            short_flag = next((flag for flag in options if not flag.startswith("--")), None)
+            flag = long_flag + (f"({short_flag})" if short_flag else "")
+            if spec["takes_value"]:
+                flag += f": {value_type(spec['dest'], spec['choices'])}"
+            desc = " ".join(str(spec["help"]).splitlines())
+            declarations.append(f"    {flag}  # {desc}")
+        declarations.extend(("    ...args: string", "]", ""))
+        for name, child, help_text in _iter_subcommands(sub):
+            collect(f"{path} {name}", child, help_text)
+
+    collect("agent-memory", parser, parser.description)
+    lines = [
+        "# Generated by agent-memory completion nushell",
+        "# Save as agent-memory-completions.nu; use agent-memory-completions.nu *",
+        "",
+    ]
+    for choices, helper in helpers.items():
+        lines.extend((f"def {helper} [] {{ {json.dumps(choices)} }}", ""))
+    return "\n".join(lines + declarations)
+
+
 def generate_completion(parser, shell: str) -> str:
     """Generate a shell completion script from the argparse parser."""
     if shell == "bash":
@@ -2504,6 +2636,8 @@ def generate_completion(parser, shell: str) -> str:
         return _fish_completion(parser)
     if shell == "powershell":
         return _powershell_completion(parser)
+    if shell == "nushell":
+        return _nushell_completion(parser)
     raise ValueError(f"unsupported shell {shell!r} (supported: {', '.join(SUPPORTED_SHELLS)})")
 
 
@@ -2953,6 +3087,8 @@ def _clean_backups(store_path: Path, days: int, confirm: bool) -> int:
 
 def cmd_backups(args) -> int:
     if args.clean:
+        if args.json:
+            raise ValueError("--json is only available when listing backups")
         if args.older_than is None:
             raise ValueError("--clean requires --older-than")
         days = store_mod.parse_older_than(args.older_than)
@@ -2961,21 +3097,30 @@ def cmd_backups(args) -> int:
         return _clean_backups(_store_path(args), days, args.yes)
     if args.older_than is not None:
         raise ValueError("--older-than requires --clean")
-    return _list_backups(_store_path(args))
+    return _list_backups(_store_path(args), json_output=args.json)
 
 
-def _list_backups(store_path: Path) -> int:
-    found = False
+def _list_backups(store_path: Path, *, json_output: bool = False) -> int:
+    backups = []
     for path in store_mod.list_backups(store_path):
         try:
             info = path.stat()
         except FileNotFoundError:
             continue
         modified = datetime.fromtimestamp(info.st_mtime, timezone.utc)
-        print(f"{path.name}  {modified:%Y-%m-%d %H:%M:%S} UTC  {info.st_size} bytes")
-        found = True
-    if not found:
+        backups.append((path.name, modified, info.st_size))
+    if json_output:
+        _print_json(
+            [
+                {"name": name, "modified_at": modified.isoformat(), "size_bytes": size}
+                for name, modified, size in backups
+            ]
+        )
+    elif not backups:
         print("No backups found.")
+    else:
+        for name, modified, size in backups:
+            print(f"{name}  {modified:%Y-%m-%d %H:%M:%S} UTC  {size} bytes")
     return 0
 
 
@@ -3174,7 +3319,19 @@ def _writable_config_path() -> Path:
 
 
 def cmd_config_show(args) -> int:
-    """Print the effective store and session along with where each came from."""
+    """Print one effective value or show both settings with their sources."""
+    if args.key is not None:
+        if not _validate_config_key(args.key):
+            return 2
+        value = (
+            str(_effective_store(args)[0]) if args.key == "store" else _effective_session(args)[0]
+        )
+        if args.json:
+            _print_json(value, single_line=True)
+        else:
+            print(value)
+        return 0
+
     store_val, store_source = _effective_store(args)
     session_val, session_source = _effective_session(args)
     if args.json:
@@ -3802,6 +3959,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Link this note to another note (id or unique prefix) in the "
         "memory graph. Repeatable.",
     )
+    p.add_argument("--quiet", action="store_true", help="Do not print the saved note.")
     p.set_defaults(func=cmd_remember)
 
     p = sub.add_parser(
@@ -3849,6 +4007,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Ollama request timeout in seconds (default: 60).",
     )
     p.add_argument("--tags", default=None, help="Extra tags for saved facts, comma-separated.")
+    p.add_argument(
+        "--limit", type=int, help="Maximum number of extracted facts to preview or save."
+    )
     p.add_argument(
         "--session",
         default=None,
@@ -4011,6 +4172,7 @@ def build_parser() -> argparse.ArgumentParser:
         "record_id", nargs="?", help="Note id or unique prefix. Omit for the full DOT graph."
     )
     p.add_argument("--depth", type=int, help="Hops to walk from the note (default: 1).")
+    p.add_argument("--session", help="Limit the graph to one session (default: all sessions).")
     p.add_argument(
         "--format", choices=("json", "dot"), default="json", help="JSON (default) or Graphviz DOT."
     )
@@ -4114,16 +4276,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tag", default=None, help="With --smart, only rank notes having this tag.")
     p.add_argument(
         "--format",
-        choices=("json", "markdown"),
+        choices=("json", "markdown", "csv"),
         default="json",
         help="Print the summary as JSON (default) or as Markdown headings "
-        "and bullet lists (ignores --json).",
+        "and bullet lists (ignores --json), or counts as CSV.",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
     p.add_argument(
         "--out",
         default=None,
-        help="Also write the printed JSON to this file (parent directories are created).",
+        help="Also write JSON or CSV to this file (parent directories are created).",
     )
     p.set_defaults(func=cmd_summary)
 
@@ -4157,7 +4319,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show the N largest sessions and tags and sum omitted counts under 'other'.",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
-    p.add_argument(
+    breakdown = p.add_mutually_exclusive_group()
+    breakdown.add_argument(
+        "--by-session",
+        action="store_true",
+        help="List sessions by note count, breaking ties by name. "
+        "Combines with --days, --top and --json.",
+    )
+    breakdown.add_argument(
         "--by-tag",
         action="store_true",
         help="List each tag with its note count (count descending, then tag), "
@@ -4165,6 +4334,12 @@ def build_parser() -> argparse.ArgumentParser:
         "Combines with --days, --top and --json.",
     )
     p.set_defaults(func=cmd_stats)
+    p.add_argument(
+        "--format",
+        choices=("json", "markdown"),
+        default="json",
+        help="Print the full statistics as JSON (default) or Markdown.",
+    )
 
     p = sub.add_parser(
         "sessions", aliases=["groups"], help="List sessions and their note counts (alias: groups)."
@@ -4175,6 +4350,9 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("count", "name"),
         default=None,
         help="Order sessions by count (highest first) or name.",
+    )
+    p.add_argument(
+        "--limit", type=int, metavar="N", help="Show only the first N sessions after sorting."
     )
     p.set_defaults(func=cmd_sessions)
     sess = p.add_subparsers(dest="sessions_command")
@@ -4284,6 +4462,7 @@ def build_parser() -> argparse.ArgumentParser:
         "case-insensitive; the first line of the note text when a note has no title). "
         "Default: the order in the store. Not available with --format handoff or obsidian.",
     )
+    p.add_argument("--limit", type=int, metavar="N", help="Export only the first N selected notes.")
     p.set_defaults(func=cmd_export)
 
     p = sub.add_parser(
@@ -4304,6 +4483,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Validate the file and preview counts without writing to the store.",
     )
+    p.add_argument("--tags", help="Add comma-separated tags to every imported note.")
+    p.add_argument("--session", help="Write every imported note to this session.")
     p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("show", aliases=["open"], help="Print one note (alias: open).")
@@ -4330,6 +4511,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Remove one tag from the note (keeps remaining tags).",
     )
+    tag_changes.add_argument("--add-tag", help="Add one tag to the note (keeps existing tags).")
+    p.add_argument("--quiet", action="store_true", help="Do not print the updated note.")
     p.set_defaults(func=cmd_edit)
 
     p = sub.add_parser(
@@ -4581,13 +4764,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("config", help="Inspect or update config file settings.")
     cfg = p.add_subparsers(dest="config_command", required=True)
 
-    cp = cfg.add_parser("show", help="Show the effective store and session and their source.")
+    cp = cfg.add_parser("show", help="Show one effective value or both settings and their sources.")
+    cp.add_argument("key", nargs="?", help="Show only the value of 'store' or 'session'.")
     cp.add_argument(
         "--session",
         default=None,
         help="Override session to inspect flag precedence.",
     )
-    cp.add_argument("--json", action="store_true", help="Print settings and sources as JSON.")
+    cp.add_argument("--json", action="store_true", help="Print the result as JSON.")
     cp.set_defaults(func=cmd_config_show)
 
     cp = cfg.add_parser("set", help="Set store or session in the config file.")
@@ -4636,6 +4820,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--clean", action="store_true", help="Prune old backups with --older-than.")
     p.add_argument("--older-than", metavar="Nd", help="Minimum backup age for --clean (e.g. 30d).")
     p.add_argument("--yes", action="store_true", help="Confirm bulk deletion without prompting.")
+    p.add_argument(
+        "--json", action="store_true", help="List backups as JSON; cannot be used with --clean."
+    )
     p.set_defaults(func=cmd_backups)
 
     p = sub.add_parser(
