@@ -175,6 +175,27 @@ def test_cli_extract_from_file_saves_notes(tmp_path, capsys):
     assert all("extracted" in n["tags"] for n in payload["saved"])
 
 
+def test_cli_extract_limits_preview_and_saved_records(tmp_path, capsys):
+    store = tmp_path / "memory.jsonl"
+    args = ["--store", str(store), "extract", CHAT, "--rules", "--json"]
+    assert main([*args, "--dry-run"]) == 0
+    all_facts = json.loads(capsys.readouterr().out)["facts"]
+    assert len(all_facts) > 1
+
+    assert main([*args, "--limit", "0"]) == 2
+    assert "--limit must be a positive integer" in capsys.readouterr().err
+    assert not store.exists()
+
+    assert main([*args, "--limit", "1", "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["facts"] == all_facts[:1]
+    assert not store.exists()
+
+    assert main([*args, "--limit", "1"]) == 0
+    limited = json.loads(capsys.readouterr().out)
+    assert limited["facts"] == all_facts[:1]
+    assert len(limited["saved"]) == Memory(store=store).count() == 1
+
+
 def test_cli_extract_stdin(tmp_path, capsys, monkeypatch):
     store = tmp_path / "memory.jsonl"
     monkeypatch.setattr("sys.stdin", io.StringIO(CHAT))
