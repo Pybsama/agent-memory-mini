@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `stats --format markdown` renders the complete statistics report as Markdown.
 - `edit --add-tag TAG` adds a tag without replacing the note's existing tags.
 - `backups --json` lists backup names, UTC modification dates and sizes as JSON.
 - `export --limit N` exports the first N notes that pass the filters.

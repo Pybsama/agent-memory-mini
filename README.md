@@ -460,6 +460,7 @@ python -m agent_memory stats --days 30
 python -m agent_memory stats --days 30 --top 5
 python -m agent_memory stats --by-session --days 7 --top 3
 python -m agent_memory stats --json   # one line, for scripts
+python -m agent_memory stats --format markdown
 # An empty store prints zeros (oldest/newest are null) and exits with code 0
 
 # Preview a date-based deletion without changing the store

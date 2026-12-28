@@ -1363,6 +1363,12 @@ def cmd_stats(args) -> int:
     if args.top is not None and args.top < 1:
         print("error: --top must be a positive integer", file=sys.stderr)
         return 2
+    markdown = args.format == "markdown"
+    if markdown and (args.json or args.by_tag):
+        print(
+            "error: --format markdown cannot be combined with --json or --by-tag", file=sys.stderr
+        )
+        return 2
     store_path = _store_path(args)
     records = store_mod.load_all(store_path, passphrase=_passphrase_for(store_path))
     try:
@@ -1372,11 +1378,32 @@ def cmd_stats(args) -> int:
     result = summary_mod.store_stats(
         records, days=args.days, store_size_bytes=store_size, top=args.top
     )
+    if markdown:
+        print(summary_mod.render_stats_markdown(result), end="")
+        return 0
+    if getattr(args, "by_tag", False):
+        untagged = summary_mod.count_untagged(records, days=args.days)
+        if args.json:
+            breakdown = {"by_tag": result["by_tag"], "untagged": untagged}
+            if "other" in result:
+                breakdown["other"] = result["other"]["by_tag"]
+            _print_json(breakdown, single_line=True)
+            return 0
+        if not result["by_tag"] and not untagged:
+            print("No tags found.")
+            return 0
+        for tag, count in result["by_tag"].items():
+            print(f"{tag}: {count}")
+        if "other" in result and result["other"]["by_tag"]:
+            print(f"other: {result['other']['by_tag']}")
+        if untagged:
+            print(f"(untagged): {untagged}")
+        return 0
+
     by_session = getattr(args, "by_session", False)
     if not by_session and not getattr(args, "by_tag", False):
         _print_json(result, single_line=args.json)
         return 0
-
     key = "by_session" if by_session else "by_tag"
     counts = result[key]
     untagged = 0 if by_session else summary_mod.count_untagged(records, days=args.days)
@@ -4274,6 +4301,12 @@ def build_parser() -> argparse.ArgumentParser:
         "Combines with --days, --top and --json.",
     )
     p.set_defaults(func=cmd_stats)
+    p.add_argument(
+        "--format",
+        choices=("json", "markdown"),
+        default="json",
+        help="Print the full statistics as JSON (default) or Markdown.",
+    )
 
     p = sub.add_parser(
         "sessions", aliases=["groups"], help="List sessions and their note counts (alias: groups)."
