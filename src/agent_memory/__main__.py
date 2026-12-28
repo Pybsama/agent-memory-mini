@@ -1365,25 +1365,32 @@ def cmd_stats(args) -> int:
     result = summary_mod.store_stats(
         records, days=args.days, store_size_bytes=store_size, top=args.top
     )
-    if getattr(args, "by_tag", False):
-        untagged = summary_mod.count_untagged(records, days=args.days)
-        if args.json:
-            breakdown = {"by_tag": result["by_tag"], "untagged": untagged}
-            if "other" in result:
-                breakdown["other"] = result["other"]["by_tag"]
-            _print_json(breakdown, single_line=True)
-            return 0
-        if not result["by_tag"] and not untagged:
-            print("No tags found.")
-            return 0
-        for tag, count in result["by_tag"].items():
-            print(f"{tag}: {count}")
-        if "other" in result and result["other"]["by_tag"]:
-            print(f"other: {result['other']['by_tag']}")
-        if untagged:
-            print(f"(untagged): {untagged}")
+    by_session = getattr(args, "by_session", False)
+    if not by_session and not getattr(args, "by_tag", False):
+        _print_json(result, single_line=args.json)
         return 0
-    _print_json(result, single_line=args.json)
+
+    key = "by_session" if by_session else "by_tag"
+    counts = result[key]
+    untagged = 0 if by_session else summary_mod.count_untagged(records, days=args.days)
+    if args.json:
+        breakdown = {key: counts}
+        if not by_session:
+            breakdown["untagged"] = untagged
+        if "other" in result:
+            breakdown["other"] = result["other"][key]
+        _print_json(breakdown, single_line=True)
+        return 0
+    if not counts and not untagged:
+        print("No sessions found." if by_session else "No tags found.")
+        return 0
+    for name, count in counts.items():
+        print(f"{name}: {count}")
+    if "other" in result and result["other"][key]:
+        label = "(other sessions)" if by_session else "other"
+        print(f"{label}: {result['other'][key]}")
+    if untagged:
+        print(f"(untagged): {untagged}")
     return 0
 
 
@@ -4150,7 +4157,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show the N largest sessions and tags and sum omitted counts under 'other'.",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
-    p.add_argument(
+    breakdown = p.add_mutually_exclusive_group()
+    breakdown.add_argument(
+        "--by-session",
+        action="store_true",
+        help="List sessions by note count, breaking ties by name. "
+        "Combines with --days, --top and --json.",
+    )
+    breakdown.add_argument(
         "--by-tag",
         action="store_true",
         help="List each tag with its note count (count descending, then tag), "
