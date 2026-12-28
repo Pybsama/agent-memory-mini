@@ -2079,7 +2079,8 @@ def cmd_edit(args) -> int:
         print(f"error: no unique note with id {args.record_id!r}", file=sys.stderr)
         return 2
     _maybe_commit_store(store_path, f"edit {record['id']}: {_short_text(record['text'])}")
-    _print_json(record)
+    if not args.quiet:
+        _print_json(record)
     return 0
 
 
@@ -4409,6 +4410,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Remove one tag from the note (keeps remaining tags).",
     )
+    p.add_argument("--quiet", action="store_true", help="Do not print the updated note.")
     p.set_defaults(func=cmd_edit)
 
     p = sub.add_parser(
