@@ -1388,7 +1388,7 @@ def cmd_stats(args) -> int:
             if "other" in result:
                 breakdown["other"] = result["other"]["by_tag"]
             _print_json(breakdown, single_line=True)
-                return 0
+            return 0
         if not result["by_tag"] and not untagged:
             print("No tags found.")
             return 0
