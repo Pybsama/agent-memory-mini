@@ -160,7 +160,7 @@ def test_stats_markdown_reports_counts_and_rejects_conflicting_flags(tmp_path):
         assert invalid.returncode == 2
         assert "cannot be combined" in invalid.stderr
         assert invalid.stdout == ""
-    
+
     
 def test_stats_by_session_orders_counts_and_includes_the_default(tmp_path):
     stamp = datetime.now(timezone.utc).isoformat()
@@ -172,8 +172,8 @@ def test_stats_by_session_orders_counts_and_includes_the_default(tmp_path):
               _record("c", stamp, session=""),
               _record("d", stamp, session="work"),
               _record("e", stamp, session="art"),
-          ],
-      )
+              ],
+          )
       result = _run(tmp_path, "stats", "--by-session")
       assert result.returncode == 0, result.stderr
       assert result.stdout.splitlines() == ["work: 2", "art: 1", "default: 1", "zoo: 1"]
