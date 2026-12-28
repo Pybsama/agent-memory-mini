@@ -297,16 +297,20 @@ def _print_json_out(obj, *, single_line: bool = False, out: str | None = None) -
     *out* are created when needed. Returns 0, or 2 after printing a clear
     error when the file cannot be written.
     """
-    text = json.dumps(obj, indent=None if single_line else 2, ensure_ascii=False)
+    text = json.dumps(obj, indent=None if single_line else 2, ensure_ascii=False) + "\n"
+    return _print_text_out(text, out)
+
+
+def _print_text_out(text: str, out: str | None) -> int:
     if out is not None:
         try:
             target = Path(out)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text + "\n", encoding="utf-8")
+            target.write_text(text, encoding="utf-8")
         except OSError as exc:
             print(f"error: cannot write {out}: {exc}", file=sys.stderr)
             return 2
-    print(text)
+    print(text, end="")
     return 0
 
 
@@ -1308,6 +1312,9 @@ def cmd_summary(args) -> int:
         print("error: --top must be a positive integer", file=sys.stderr)
         return 2
     smart = getattr(args, "smart", False)
+    if args.format == "csv" and (smart or args.json):
+        print("error: --format csv cannot be combined with --smart or --json", file=sys.stderr)
+        return 2
     if not smart and (getattr(args, "limit", None) is not None or getattr(args, "tag", None)):
         print("error: --limit and --tag need --smart", file=sys.stderr)
         return 2
@@ -1337,6 +1344,14 @@ def cmd_summary(args) -> int:
             return 0
         return _print_json_out(result, single_line=args.json, out=args.out)
     result = summary_mod.summarise(records, days=args.days, top=args.top)
+    if args.format == "csv":
+        buffer = io.StringIO()
+        writer = csv.writer(buffer, lineterminator="\n", quoting=csv.QUOTE_NONNUMERIC)
+        writer.writerow(("section", "name", "count"))
+        writer.writerows(("total", key, result[key]) for key in ("total", "recent"))
+        for section in ("by_tag", "by_session", "by_day"):
+            writer.writerows((section, name, count) for name, count in result[section].items())
+        return _print_text_out(buffer.getvalue(), args.out)
     if args.format == "markdown":
         print(summary_mod.render_markdown(result), end="")
         return 0
@@ -4254,16 +4269,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tag", default=None, help="With --smart, only rank notes having this tag.")
     p.add_argument(
         "--format",
-        choices=("json", "markdown"),
+        choices=("json", "markdown", "csv"),
         default="json",
         help="Print the summary as JSON (default) or as Markdown headings "
-        "and bullet lists (ignores --json).",
+        "and bullet lists (ignores --json), or counts as CSV.",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
     p.add_argument(
         "--out",
         default=None,
-        help="Also write the printed JSON to this file (parent directories are created).",
+        help="Also write JSON or CSV to this file (parent directories are created).",
     )
     p.set_defaults(func=cmd_summary)
 

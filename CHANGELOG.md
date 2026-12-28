@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `summary --format csv` exports summary counts in `section,name,count` columns.
 - `import --tags TAGS` adds a comma-separated list of tags to each imported note.
 - `extract --limit N` caps the number of facts previewed or saved.
 - `stats --format markdown` renders the complete statistics report as Markdown.
