@@ -981,6 +981,8 @@ def cmd_sync(args) -> int:
                 print(f"Behind: {behind}")
                 print(f"Last fetch: {status.get('last_fetch') or 'never'}")
                 print(f"Working tree: {tree}")
+        elif args.dry_run:
+            print(gitsync_mod.preview_sync(_store_path(args)))
         else:
             print(gitsync_mod.sync_store(_store_path(args)))
     except gitsync_mod.GitError as exc:
@@ -3685,11 +3687,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_decrypt)
 
     p = sub.add_parser("sync", help="Pull and push a git-backed store (needs init --git).")
-    p.add_argument(
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument(
         "--status",
         action="store_true",
         help="Report branch, ahead/behind versus the remote, and whether "
         "the working tree is clean, without pulling or pushing.",
+    )
+    mode.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview sync using the last fetched branch without writing or contacting origin.",
     )
     p.add_argument(
         "--json",

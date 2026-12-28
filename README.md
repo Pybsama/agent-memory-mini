@@ -878,6 +878,7 @@ Memory should follow you across machines. Git is the sync transport, and history
 # On the first machine: keep the store in a git repo, one commit per write
 python -m agent_memory init --git --remote /path/to/remote.git
 python -m agent_memory remember "decided: use sqlite for the prototype"
+python -m agent_memory sync --dry-run  # preview the plan before syncing
 python -m agent_memory sync   # pulls, then pushes
 python -m agent_memory sync --status   # read-only: branch, ahead/behind, clean?
 
@@ -885,6 +886,12 @@ python -m agent_memory sync --status   # read-only: branch, ahead/behind, clean?
 git clone /path/to/remote.git .agent-memory
 python -m agent_memory sync
 ```
+
+`sync --dry-run` previews a pending store commit and whether sync would push, fast-forward,
+merge and push, or leave an up-to-date branch alone. It reads the last fetched branch
+without writing files or contacting `origin`. If another machine has pushed since then,
+the next real sync may find different changes. The preview requires a local branch with
+a commit and an `origin` remote. Use it separately from `--status` and `--json`.
 
 The repo lives in the store's directory (`.agent-memory/` for the default store), and only the store file is ever committed, so a store inside a project repo never commits into that project. Every write commits: `remember`, `forget`, `init --force --yes`, and the MCP `remember` tool each create one commit. If a commit fails (for example git was removed after setup) the note is still saved and a warning is printed. `sync` commits any uncommitted store change, fetches `origin`, fast-forwards when one side is ahead, and when both sides added notes it merges them (notes are matched by id, a note deleted on one side stays deleted). If the same note was edited differently on both sides, sync keeps the newest version (edits stamp `updated_at`; a tie keeps the local version), names the resolved note ids in its summary, and the older version stays in git history - so a note is never lost to a conflict, and a note deleted on one side but edited on the other survives in its edited form. `sync --status` reports the branch, ahead/behind counts versus the last fetched `origin` branch, the last fetch time, and whether the working tree is clean, without fetching, pulling, pushing, or committing (`--json` prints it as single-line JSON); on a store that is not git-backed it fails with the same error as `sync`. Without a remote, `sync` says so instead of failing obscurely, `sync --status` reports the ahead/behind counts as unknown, and fetch or push failures name the likely cause - authentication, a missing remote repository, or no network - with the fix to try. If `user.name` / `user.email` are not set anywhere, the store repo gets a local identity of `agent-memory` / `agent-memory@localhost` so auto-commits work out of the box. Git must be installed: without it, `init --git` and `sync` fail with a clear error. Stdlib only, no new dependency.
 

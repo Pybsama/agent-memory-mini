@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `sync --dry-run` previews a sync from the last fetched branch without contacting the remote or changing the store (#445).
 - `stats --by-session` lists just the note counts per session and works with `--days`, `--top` and `--json` (#394).
 - `graph --session NAME` limits JSON neighbours and DOT graphs to one session (#436).
 
