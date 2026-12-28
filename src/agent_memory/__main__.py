@@ -3154,7 +3154,7 @@ def cmd_restore(args) -> int:
             return 0
         if answer.strip().lower() not in ("y", "yes"):
             print("Restore cancelled.")
-        return 0
+            return 0
 
     try:
         count, safety = store_mod.restore_backup(store_path, backup_path, passphrase=passphrase)
@@ -3540,7 +3540,7 @@ def cmd_hooks_capture_commit(args) -> int:
     for record in store_mod.load_all(store_path, passphrase=passphrase):
         if str(record.get("text", "")).startswith(f"Git commit {short}:"):
             print("Auto-capture: commit already captured.")
-        return 0
+            return 0
     if not args.dry_run:
         store_mod.append(
             store_path,
