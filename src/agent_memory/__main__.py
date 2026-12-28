@@ -1399,7 +1399,7 @@ def cmd_stats(args) -> int:
         if untagged:
             print(f"(untagged): {untagged}")
           return 0
-    
+
     by_session = getattr(args, "by_session", False)
     if not by_session and not getattr(args, "by_tag", False):
         _print_json(result, single_line=args.json)
