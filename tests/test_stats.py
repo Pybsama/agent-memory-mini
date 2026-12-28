@@ -167,11 +167,11 @@ def test_stats_by_session_orders_counts_and_includes_the_default(tmp_path):
     _write_store(
         tmp_path,
         [
-              _record("a", stamp, session="zoo"),
-             _record("b", stamp, session="work"),
+            _record("a", stamp, session="zoo"),
+            _record("b", stamp, session="work"),
             _record("c", stamp, session=""),
             _record("d", stamp, session="work"),
-              _record("e", stamp, session="art"),
+            _record("e", stamp, session="art"),
         ],
     )
     result = _run(tmp_path, "stats", "--by-session")
