@@ -53,7 +53,6 @@ def test_cli_edit_quiet_saves_without_printing(tmp_path):
     assert store.read_bytes() == before
     
 
-
 def test_cli_sessions_limit_follows_the_requested_order(tmp_path):
     for text, session in [("one", "z"), ("two", "a"), ("three", "z")]:
         assert _run(tmp_path, "remember", text, "--session", session).returncode == 0
