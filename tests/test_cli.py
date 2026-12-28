@@ -37,6 +37,20 @@ def _run(tmp_path, *args, store_path=None, input_text=None, extra_env=None):
     )
 
 
+def test_cli_sessions_limit_follows_the_requested_order(tmp_path):
+    for text, session in [("one", "z"), ("two", "a"), ("three", "z")]:
+        assert _run(tmp_path, "remember", text, "--session", session).returncode == 0
+    regular = _run(tmp_path, "sessions")
+    assert json.loads(regular.stdout) == {"z": 2, "a": 1}
+    for sort, result in [("count", {"z": 2}), ("name", {"a": 1})]:
+        limited = _run(tmp_path, "sessions", "--sort", sort, "--limit", "1", "--json")
+        assert limited.returncode == 0, limited.stderr
+        assert json.loads(limited.stdout) == result
+    failed = _run(tmp_path, "sessions", "--limit", "0")
+    assert failed.returncode == 2
+    assert "positive integer" in failed.stderr
+
+
 def test_cli_remember_quiet_saves_without_printing(tmp_path):
     regular = _run(tmp_path, "remember", "regular")
     assert json.loads(regular.stdout)["text"] == "regular"

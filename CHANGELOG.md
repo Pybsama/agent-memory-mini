@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `sessions --limit N` shows the first N sessions after sorting.
 - `remember --quiet` saves the note without printing it. Warnings and errors still go to stderr.
 - `config show <key>` prints a single effective setting (`store` or `session`) as text or JSON (#443).
 - `stats --by-session` lists just the note counts per session and works with `--days`, `--top` and `--json` (#394).

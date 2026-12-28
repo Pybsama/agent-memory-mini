@@ -1402,12 +1402,17 @@ def cmd_stats(args) -> int:
 
 
 def cmd_sessions(args) -> int:
+    if args.limit is not None and args.limit < 1:
+        print("error: --limit must be a positive integer", file=sys.stderr)
+        return 2
     records = store_mod.load_all(_store_path(args), passphrase=_passphrase_for(_store_path(args)))
     counts = summary_mod.count_sessions(records)
     if args.sort == "count":
         counts = dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
     elif args.sort == "name":
         counts = dict(sorted(counts.items(), key=lambda item: item[0]))
+    if args.limit is not None:
+        counts = dict(list(counts.items())[: args.limit])
     _print_json(counts, single_line=args.json)
     return 0
 
@@ -4254,6 +4259,9 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("count", "name"),
         default=None,
         help="Order sessions by count (highest first) or name.",
+    )
+    p.add_argument(
+        "--limit", type=int, metavar="N", help="Show only the first N sessions after sorting."
     )
     p.set_defaults(func=cmd_sessions)
     sess = p.add_subparsers(dest="sessions_command")
