@@ -5054,8 +5054,8 @@ def test_forget_json_by_id_and_invalid_format(tmp_path):
     missing = _run(tmp_path, "forget", note_id, "--dry-run", "--format", "json")
     assert (missing.returncode, missing.stdout) == (2, "")
 
-    
-    def test_search_sort_applies_before_pagination_and_keeps_relevance_as_default(tmp_path):
+
+def test_search_sort_applies_before_pagination_and_keeps_relevance_as_default(tmp_path):
     for text in ("login login login zebra", "login midden", "login alpha"):
         result = _run(tmp_path, "remember", text)
         assert result.returncode == 0, result.stderr
