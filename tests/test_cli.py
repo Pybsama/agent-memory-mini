@@ -10,6 +10,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -2791,8 +2792,72 @@ def test_cli_export_days_rejects_nonpositive_values(tmp_path, days):
     assert out.read_text(encoding="utf-8") == "keep this"
 
 
-def test_cli_export_unknown_format(tmp_path):
+def test_cli_export_xml_preserves_note_content(tmp_path):
+    note = {
+        "id": "a1",
+        "timestamp": "2026-12-20T09:00:00+00:00",
+        "session": "R&D",
+        "title": "A < B",
+        "text": "café 中文 📌\r\n</text><note/>\t& ]]>",
+        "tags": ["a&b", "one,two"],
+    }
+    store_mod.write_all(tmp_path / "memory.jsonl", [note, {"id": "b2", "text": "plain"}])
+    result = _run(tmp_path, "export", "--format", "xml", extra_env={"PYTHONIOENCODING": "ascii"})
+    assert result.returncode == 0, result.stderr
+    root = ET.fromstring(result.stdout)
+    assert root.tag == "notes"
+    first, second = root.findall("note")
+    for field in ("id", "timestamp", "session", "title", "text"):
+        assert first.findtext(field) == note[field]
+    assert [tag.text for tag in first.findall("tags/tag")] == note["tags"]
+    assert second.findtext("id") == "b2"
+    assert second.find("title") is None
+    assert second.find("tags") is not None
+    assert second.findall("tags/tag") == []
+
+
+def test_cli_export_xml_filters_before_sort_and_limit(tmp_path):
+    for text, tag in [("apple", "skip"), ("pear", "keep"), ("banana", "keep")]:
+        assert _run(tmp_path, "remember", text, "--tags", tag).returncode == 0
+    out = tmp_path / "notes.xml"
+    args = ("export", "--format", "xml", "--tag", "keep", "--sort", "title", "--limit", "1")
+    result = _run(tmp_path, *args, "--out", str(out))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert [node.text for node in ET.parse(out).findall("note/text")] == ["banana"]
+
+
+def test_cli_export_xml_empty_store(tmp_path):
     result = _run(tmp_path, "export", "--format", "xml")
+    assert result.returncode == 0, result.stderr
+    root = ET.fromstring(result.stdout)
+    assert root.tag == "notes"
+    assert len(root) == 0
+
+
+@pytest.mark.parametrize("bad_char", ["\0", "\ufffe"])
+def test_cli_export_xml_rejects_invalid_characters_before_writing(tmp_path, bad_char):
+    store_mod.write_all(tmp_path / "memory.jsonl", [{"id": "a1", "text": f"a{bad_char}b"}])
+    out = tmp_path / "notes.xml"
+    out.write_text("keep me", encoding="utf-8")
+    result = _run(tmp_path, "export", "--format", "xml", "--out", str(out))
+    assert result.returncode == 2
+    assert "XML 1.0" in result.stderr
+    assert result.stdout == ""
+    assert out.read_text(encoding="utf-8") == "keep me"
+
+
+@pytest.mark.parametrize("tags", [None, "one,two"])
+def test_cli_export_xml_rejects_malformed_tags(tmp_path, tags):
+    store_mod.write_all(tmp_path / "memory.jsonl", [{"id": "a1", "text": "test", "tags": tags}])
+    result = _run(tmp_path, "export", "--format", "xml")
+    assert result.returncode == 2
+    assert "tags must be a list" in result.stderr
+    assert result.stdout == ""
+
+
+def test_cli_export_unknown_format(tmp_path):
+    result = _run(tmp_path, "export", "--format", "unknown")
     assert result.returncode == 2
     assert "invalid choice" in result.stderr
 

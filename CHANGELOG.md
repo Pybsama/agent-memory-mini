@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `export --format xml` writes selected notes and their tags as one XML document (#397).
 - `graph --format mermaid` exports all notes or a selected note's
   neighbours as a Mermaid flowchart, including isolated note IDs and
   edge reasons and weights; JSON and DOT output are unchanged.

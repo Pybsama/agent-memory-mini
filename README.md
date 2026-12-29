@@ -415,6 +415,9 @@ python -m agent_memory export --format json --out notes.json
 python -m agent_memory export --tag auth --out auth-tagged.csv
 python -m agent_memory export --format json --tag auth --limit 10
 
+# Export one session as an XML document
+python -m agent_memory export --format xml --session auth --out notes.xml
+
 # Export a standalone HTML page to view or share in a browser
 # (note text, tags and titles are HTML-escaped)
 python -m agent_memory export --format html --out notes.html
@@ -1149,6 +1152,8 @@ agent-memory resolve login.rate_limit --scope mobile --value-only
 **Markdown notes.** `export --format markdown` prints one section per note with its ID, timestamp, session, tags and full text. It supports the same `--session`, `--tag`, `--tags`, `--days`, `--after`, `--before` and `--out` options as other exports. When no notes match, it prints `No notes to export.`
 
 **HTML export.** `export --format html` writes a valid, standalone HTML document (inline styles, no external assets) with one section per note: title where a note has one, otherwise its ID, plus timestamp, session, tags and full text. All note content is HTML-escaped, so stored markup cannot break or inject into the page. It supports the same filters and `--out` as the other export formats, and an empty store still produces a valid page saying there are no notes to export.
+
+**XML export.** `export --format xml` writes a `<notes>` document to stdout or a file named by `--out`. Each `<note>` contains its ID, timestamp, session, optional title, text and a `<tags>` element with one `<tag>` per tag. The usual filters, `--sort` and `--limit` apply. An empty selection produces `<notes />`. If a selected note contains a character XML 1.0 cannot represent, the command fails before opening the output file. Use JSONL for backups that need all metadata.
 
 **Plain text export.** `export --format txt` writes the selected notes in order, with a blank line between notes. It preserves line breaks and omits metadata. An empty selection writes nothing. Use JSONL for backups because `import --format txt` treats blank lines within a note as note boundaries.
 
