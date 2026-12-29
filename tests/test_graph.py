@@ -223,6 +223,8 @@ def test_cli_graph_mermaid_empty_and_links_tags_and_isolated_notes(tmp_path, cap
     assert code == 0
     assert 'n0["aaaa"]' in nearby and 'n1["bbbb"]' in nearby
     assert 'n2["cccc"]' not in nearby and 'n3["dddd"]' not in nearby
+
+
 def test_cli_graph_session_scopes_prefix_and_traversal(tmp_path, capsys):
     path = tmp_path / "memory.jsonl"
     records = [
