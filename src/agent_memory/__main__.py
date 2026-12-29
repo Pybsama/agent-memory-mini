@@ -2165,8 +2165,23 @@ def cmd_edit(args) -> int:
 
 
 def cmd_forget(args) -> int:
+    def report(count: int, message: str, *, preview: bool = False) -> None:
+        if args.format == "json":
+            _print_json(
+                {"matched": count, "deleted": 0 if preview else count, "dry_run": preview},
+                single_line=True,
+            )
+        else:
+            print(message)
+
+    if args.record_id and args.tag:
+        print("error: provide either a record_id or --tag, not both", file=sys.stderr)
+        return 2
+    if args.tag and args.before:
+        print("error: provide either --tag or --before, not both", file=sys.stderr)
+        return 2
     targets = [bool(args.record_id), bool(args.before), bool(args.session), bool(args.tag)]
-    if sum(targets) > 1 and not (args.tag and (args.record_id or args.before)):
+    if sum(targets) > 1:
         print(
             "error: forget takes one target at a time: record_id, --before or --session",
             file=sys.stderr,
@@ -2179,22 +2194,18 @@ def cmd_forget(args) -> int:
         matches = sum(1 for r in records if r.get("session") == args.session)
         noun = "note" if matches == 1 else "notes"
         if not args.yes or args.dry_run:
-            print(
+            report(
+                matches,
                 f"Would delete {matches} {noun} in session {args.session!r}. "
-                "Re-run with --yes to delete."
+                "Re-run with --yes to delete.",
+                preview=True,
             )
             return 0
         deleted = store_mod.delete_by_session(store_path, args.session, passphrase=passphrase)
         noun = "note" if deleted == 1 else "notes"
-        print(f"Deleted {deleted} {noun}.")
+        report(deleted, f"Deleted {deleted} {noun}.")
         _maybe_commit_store(store_path, f"forget session {args.session!r}")
         return 0
-    if args.record_id and args.tag:
-        print("error: provide either a record_id or --tag, not both", file=sys.stderr)
-        return 2
-    if args.tag and args.before:
-        print("error: provide either --tag or --before, not both", file=sys.stderr)
-        return 2
     if args.tag:
         store_path = _store_path(args)
         passphrase = _passphrase_for(store_path)
@@ -2203,11 +2214,15 @@ def cmd_forget(args) -> int:
         matches = sum(1 for r in records if tag in [str(t).lower() for t in r.get("tags", [])])
         if not args.yes or args.dry_run:
             noun = "note" if matches == 1 else "notes"
-            print(f"Would delete {matches} {noun} tagged '{tag}'. Re-run with --yes to delete.")
+            report(
+                matches,
+                f"Would delete {matches} {noun} tagged '{tag}'. Re-run with --yes to delete.",
+                preview=True,
+            )
             return 0
         deleted = store_mod.delete_by_tag(store_path, tag, passphrase=passphrase)
         noun = "note" if deleted == 1 else "notes"
-        print(f"Deleted {deleted} {noun}.")
+        report(deleted, f"Deleted {deleted} {noun}.")
         _maybe_commit_store(store_path, f"forget notes tagged {tag}")
         return 0
     if args.before:
@@ -2227,25 +2242,37 @@ def cmd_forget(args) -> int:
                 keep.append(r)
         if not args.yes or args.dry_run:
             noun = "note" if matches == 1 else "notes"
-            print(
+            report(
+                matches,
                 f"Would delete {matches} {noun} dated on or before {cutoff.isoformat()}. "
-                "Re-run with --yes to delete."
+                "Re-run with --yes to delete.",
+                preview=True,
             )
             return 0
         store_mod.write_all(store_path, keep, passphrase=passphrase)
         noun = "note" if matches == 1 else "notes"
-        print(f"Deleted {matches} {noun}.")
+        report(matches, f"Deleted {matches} {noun}.")
         _maybe_commit_store(store_path, f"forget notes before {cutoff.isoformat()}")
         return 0
     if not args.record_id:
         print("error: forget requires a record_id, --before, --session or --tag", file=sys.stderr)
         return 2
     if args.dry_run:
-        return cmd_show(args)
+        if args.format != "json":
+            return cmd_show(args)
+        store_path = _store_path(args)
+        if (
+            store_mod.find(store_path, args.record_id, passphrase=_passphrase_for(store_path))
+            is None
+        ):
+            print(f"error: no unique note with id {args.record_id!r}", file=sys.stderr)
+            return 2
+        report(1, "", preview=True)
+        return 0
     if store_mod.delete(
         _store_path(args), args.record_id, passphrase=_passphrase_for(_store_path(args))
     ):
-        print(f"forgot {args.record_id}")
+        report(1, f"forgot {args.record_id}")
         _maybe_commit_store(_store_path(args), f"forget {args.record_id}")
         return 0
     print(f"error: no record with id {args.record_id}", file=sys.stderr)
@@ -4567,6 +4594,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Delete notes carrying this tag (use --yes to confirm).",
     )
     p.add_argument("--yes", action="store_true", help="Confirm bulk deletion without prompting.")
+    p.add_argument("--format", choices=("json",), help="Print a single-line JSON deletion summary.")
     p.set_defaults(func=cmd_forget)
 
     p = sub.add_parser("compact", help="Summarise old notes into one note per session or tag.")
