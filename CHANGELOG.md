@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `graph --format mermaid` exports all notes or a selected note's
+  neighbours as a Mermaid flowchart, including isolated note IDs and
+  edge reasons and weights; JSON and DOT output are unchanged.
+- Return a JSON deletion summary from `forget --format json`.
+- Sort `search` matches by relevance, newest stored, or title with `--sort`.
+- Sort `workspace list` by name, store path, or current workspace with `--sort`.
+- Print just a resolved decision with `resolve --value-only`.
+- `export --sort date` and `export --sort title` order the exported notes, oldest first or alphabetically by title. Without `--sort` the store order is kept (#438).
+- `summary --format csv` exports summary counts in `section,name,count` columns.
 - `import --tags TAGS` adds a comma-separated list of tags to each imported note.
 - `extract --limit N` caps the number of facts previewed or saved.
 - `stats --format markdown` renders the complete statistics report as Markdown.
@@ -21,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `remember --quiet` saves the note without printing it. Warnings and errors still go to stderr.
 - `config show <key>` prints a single effective setting (`store` or `session`) as text or JSON (#443).
 - `stats --by-session` lists just the note counts per session and works with `--days`, `--top` and `--json` (#394).
+- `sync --dry-run` previews a sync from the last fetched branch without contacting the remote or changing the store (#445).
 - `graph --session NAME` limits JSON neighbours and DOT graphs to one session (#436).
 
 - One-command setup: `agent-memory start` creates the store,

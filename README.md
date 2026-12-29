@@ -350,6 +350,7 @@ python -m agent_memory recall "login" --format markdown --out results.md
 python -m agent_memory search "login bug"
 python -m agent_memory search "login" --session auth --tag bug --limit 5
 python -m agent_memory search "login" --session auth --tag bug --limit 5 --offset 5  # next page
+python -m agent_memory search "login" --sort title  # sort before limiting or paging
 python -m agent_memory search "login" --days 7
 python -m agent_memory search "login" --after 2026-11-01 --before 2026-11-30
 python -m agent_memory search "login" --json   # one line, for scripts
@@ -430,6 +431,9 @@ python -m agent_memory export --format handoff --days 30 --out HANDOFF.md
 python -m agent_memory export --columns text,tags --out slim-notes.csv
 # Export only notes having every listed tag
 python -m agent_memory export --tags bug,auth --out bug-auth.csv
+# Order exported notes by date (oldest first) or alphabetically by title;
+# without --sort they keep the order they have in the store
+python -m agent_memory export --sort title --out by-title.csv
 
 # Counts only, no invented content
 python -m agent_memory summary --days 7
@@ -441,8 +445,10 @@ python -m agent_memory summary --json
 # Print the same counts as Markdown headings and bullet lists, for pasting
 # into a README, issue, or daily note
 python -m agent_memory summary --format markdown
-# Save Markdown with shell redirection; summary --out applies to JSON output.
+# Save Markdown with shell redirection.
 python -m agent_memory summary --format markdown > summary.md
+# Export total and recent counts and counts by tag, session and UTC day.
+python -m agent_memory summary --format csv --out summary.csv
 
 # Show only the top three tags
 python -m agent_memory summary --top 3
@@ -478,6 +484,8 @@ python -m agent_memory forget --tag old
 
 # Delete every note carrying a tag
 python -m agent_memory forget --tag old --yes
+# Get matched, deleted and dry_run in a single JSON object
+python -m agent_memory forget --tag old --yes --format json
 
 # Preview a note by unique ID prefix without deleting it
 python -m agent_memory forget a1b2 --dry-run
@@ -599,11 +607,16 @@ agent-memory graph a1b2c3d4 --session work  # neighbours within work
 agent-memory graph --session work --format dot > work.dot
 agent-memory graph --format dot > memory.dot  # export the whole graph
 agent-memory graph a1b2c3d4 --depth 2 --format dot > nearby.dot
+agent-memory graph --format mermaid > memory.mmd  # export for Mermaid
 agent-memory recall "rate limit" --graph
 ```
 
 `graph` still prints JSON for a note by default. Use `--format dot` to
 render the graph with Graphviz, for example `dot -Tsvg memory.dot -o memory.svg`.
+Use `--format mermaid` to export the same graph as a Mermaid flowchart; paste
+the output into a Mermaid-compatible viewer. Both formats show note IDs,
+including isolated notes, and label edges with their weight and link or tag
+reason, but do not include note text.
 The DOT file includes note IDs (even isolated ones), edge weights and link
 or tag labels, not note text. Review IDs and tags before sharing it.
 
@@ -906,6 +919,7 @@ Memory should follow you across machines. Git is the sync transport, and history
 # On the first machine: keep the store in a git repo, one commit per write
 python -m agent_memory init --git --remote /path/to/remote.git
 python -m agent_memory remember "decided: use sqlite for the prototype"
+python -m agent_memory sync --dry-run  # preview the plan before syncing
 python -m agent_memory sync   # pulls, then pushes
 python -m agent_memory sync --status   # read-only: branch, ahead/behind, clean?
 
@@ -913,6 +927,12 @@ python -m agent_memory sync --status   # read-only: branch, ahead/behind, clean?
 git clone /path/to/remote.git .agent-memory
 python -m agent_memory sync
 ```
+
+`sync --dry-run` previews a pending store commit and whether sync would push, fast-forward,
+merge and push, or leave an up-to-date branch alone. It reads the last fetched branch
+without writing files or contacting `origin`. If another machine has pushed since then,
+the next real sync may find different changes. The preview requires a local branch with
+a commit and an `origin` remote. Use it separately from `--status` and `--json`.
 
 The repo lives in the store's directory (`.agent-memory/` for the default store), and only the store file is ever committed, so a store inside a project repo never commits into that project. Every write commits: `remember`, `forget`, `init --force --yes`, and the MCP `remember` tool each create one commit. If a commit fails (for example git was removed after setup) the note is still saved and a warning is printed. `sync` commits any uncommitted store change, fetches `origin`, fast-forwards when one side is ahead, and when both sides added notes it merges them (notes are matched by id, a note deleted on one side stays deleted). If the same note was edited differently on both sides, sync keeps the newest version (edits stamp `updated_at`; a tie keeps the local version), names the resolved note ids in its summary, and the older version stays in git history - so a note is never lost to a conflict, and a note deleted on one side but edited on the other survives in its edited form. `sync --status` reports the branch, ahead/behind counts versus the last fetched `origin` branch, the last fetch time, and whether the working tree is clean, without fetching, pulling, pushing, or committing (`--json` prints it as single-line JSON); on a store that is not git-backed it fails with the same error as `sync`. Without a remote, `sync` says so instead of failing obscurely, `sync --status` reports the ahead/behind counts as unknown, and fetch or push failures name the likely cause - authentication, a missing remote repository, or no network - with the fix to try. If `user.name` / `user.email` are not set anywhere, the store repo gets a local identity of `agent-memory` / `agent-memory@localhost` so auto-commits work out of the box. Git must be installed: without it, `init --git` and `sync` fail with a clear error. Stdlib only, no new dependency.
 
@@ -943,6 +963,9 @@ agent-memory workspace list
 #   default (.agent-memory/memory.jsonl)
 # * myproject (/home/user/projects/myproject/.agent-memory/memory.jsonl)
 agent-memory workspace list --json
+
+# Show the current workspace first, then sort the rest by name
+agent-memory workspace list --sort current
 # [{"name": "default", "store": ".agent-memory/memory.jsonl", "current": false}, {"name": "myproject", "store": "/home/user/projects/myproject/.agent-memory/memory.jsonl", "current": true}]
 agent-memory workspace current
 # myproject (store: /home/user/projects/myproject/.agent-memory/memory.jsonl)
@@ -1081,7 +1104,7 @@ belong to the top session and two to the remaining sessions. Choose either
 
 **Consolidate.** `consolidate --session NAME` folds one session's notes into durable consolidated notes and prints their ids as JSON (`consolidated_ids`, with the source ids for each). Decision notes are grouped by `policy_key` and `scope`: each group becomes one consolidated decision note keeping that `policy_key` and `scope`, the latest source's `effective_from` and `valid_until`, and superseding that latest source, so `resolve` answers with the consolidated note from that effective date on. Plain notes without decision fields become one plain consolidated note for the session, with no policy key invented for them. Every consolidated note lists the source texts and ids, records them in a `consolidated_from` field, and carries the `consolidated` tag plus the sources' tags. The originals stay in the store unless `--delete-originals` is passed. A missing or empty session (or a session holding only consolidated notes) prints a clear error and exits with code 2, and re-running the command reuses the consolidated notes it already wrote instead of duplicating them.
 
-**Resolve.** `resolve <policy_key>` answers "what did we know on this date, for this app, at that time?" A decision note carries `recorded_at` (set automatically when the note is stored, never changed by `remember --date`), `effective_from` (when it takes effect, defaults to `recorded_at`), an optional `valid_until`, a `scope` (`mobile`, `web`, or `all`), and an optional `supersedes` id. `resolve` only trusts notes with these fields, picks the applicable note with the latest `effective_from`, and returns its text plus `source_id`. `--as-of` limits the evidence to what was recorded by that time. If two applicable notes conflict it returns `ambiguous` with both notes; if none applies it returns `insufficient_evidence`.
+**Resolve.** `resolve <policy_key>` answers "what did we know on this date, for this app, at that time?" A decision note carries `recorded_at` (set automatically when the note is stored, never changed by `remember --date`), `effective_from` (when it takes effect, defaults to `recorded_at`), an optional `valid_until`, a `scope` (`mobile`, `web`, or `all`), and an optional `supersedes` id. `resolve` only trusts notes with these fields, picks the applicable note with the latest `effective_from`, and returns its text plus `source_id`. `--as-of` limits the evidence to what was recorded by that time. If two applicable notes conflict it returns `ambiguous` with both notes; if none applies it returns `insufficient_evidence`. Use `--value-only` to print only the selected text. If there is no unique value, the command prints the status to stderr and exits 1. This option cannot be combined with `--explain`.
 
 ## Encryption
 
@@ -1117,6 +1140,7 @@ policies and notes not yet known at `--as-of`.
 
 ```bash
 agent-memory resolve login.rate_limit --at 2026-12-12 --scope mobile --explain
+agent-memory resolve login.rate_limit --scope mobile --value-only
 ```
 
 **Conflicts.** `conflicts <policy_key>` finds contradicting decision notes before they bite: pairs with the same `policy_key` whose scopes can apply to the same app (equal scopes, or one of them `all`) and whose effective windows overlap, but with different text. Notes superseded by another note are ignored, and `--scope` narrows the check to one app (default: all scopes). Each conflict lists both `source_ids`, the two notes, and the overlap window (`overlap_from`, `overlap_until`, null when the overlap never ends); with no conflicts it prints an empty list and `count` 0. With no policy key, `conflicts` checks every key in the store and reports only live contradictions: superseded and expired decision notes and plain notes never warn, the same rule `doctor` uses for its contradiction warnings.

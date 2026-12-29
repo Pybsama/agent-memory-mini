@@ -3008,6 +3008,27 @@ def test_cli_summary_format_markdown_empty_store(empty_store_dir):
     assert "## By tag\n\n- none" in r.stdout
 
 
+def test_cli_summary_format_csv_preserves_counts_and_quotes_names(tmp_path):
+    _run(tmp_path, "remember", "a", "--session", "ops,review", "--tags", "bug")
+    _run(tmp_path, "remember", "b", "--session", "other", "--tags", "release")
+    output = tmp_path / "reports" / "summary.csv"
+    result = _run(
+        tmp_path, "summary", "--session", "ops,review", "--format", "csv", "--out", str(output)
+    )
+    assert result.returncode == 0, result.stderr
+    assert output.read_text(encoding="utf-8") == result.stdout
+    rows = list(csv.DictReader(io.StringIO(result.stdout)))
+    assert {"section": "total", "name": "total", "count": "1"} in rows
+    assert {"section": "by_session", "name": "ops,review", "count": "1"} in rows
+    assert {"section": "by_tag", "name": "bug", "count": "1"} in rows
+    assert any(row["section"] == "by_day" and row["count"] == "1" for row in rows)
+
+    for flag in ("--smart", "--json"):
+        invalid = _run(tmp_path, "summary", "--format", "csv", flag)
+        assert invalid.returncode == 2 and "cannot be combined" in invalid.stderr
+        assert invalid.stdout == ""
+
+
 def test_cli_summary_format_invalid(tmp_path):
     r = _run(tmp_path, "summary", "--format", "xml")
     assert r.returncode == 2
@@ -5034,3 +5055,118 @@ def test_cli_list_tags_any_combines_with_days_reverse_limit_and_json(tmp_path):
     assert r.returncode == 0, r.stderr
     rows = json.loads(r.stdout)
     assert len(rows) == 1 and rows[0]["text"] == "old note"
+
+
+@pytest.mark.parametrize(
+    "target", [("--session", "old"), ("--tag", "old"), ("--before", "2026-01-02")]
+)
+def test_forget_json_previews_and_deletes_bulk_matches(tmp_path, target):
+    assert (
+        _run(
+            tmp_path,
+            "remember",
+            "delete me",
+            "--session",
+            "old",
+            "--tags",
+            "old",
+            "--date",
+            "2026-01-01",
+        ).returncode
+        == 0
+    )
+    assert _run(tmp_path, "remember", "keep me", "--date", "2026-01-03").returncode == 0
+
+    preview = _run(tmp_path, "forget", *target, "--format", "json")
+    assert preview.returncode == 0, preview.stderr
+    assert json.loads(preview.stdout) == {"matched": 1, "deleted": 0, "dry_run": True}
+
+    deleted = _run(tmp_path, "forget", *target, "--yes", "--format", "json")
+    assert deleted.returncode == 0, deleted.stderr
+    assert json.loads(deleted.stdout) == {"matched": 1, "deleted": 1, "dry_run": False}
+    listed = _run(tmp_path, "list")
+    assert [note["text"] for note in json.loads(listed.stdout)] == ["keep me"]
+
+
+def test_forget_json_by_id_and_invalid_format(tmp_path):
+    saved = _run(tmp_path, "remember", "delete me")
+    assert saved.returncode == 0, saved.stderr
+    note_id = json.loads(saved.stdout)["id"]
+
+    invalid = _run(tmp_path, "forget", note_id, "--format", "csv")
+    assert invalid.returncode == 2
+    assert "invalid choice" in invalid.stderr
+
+    conflict = _run(
+        tmp_path,
+        "forget",
+        note_id,
+        "--session",
+        "default",
+        "--tag",
+        "old",
+        "--yes",
+        "--format",
+        "json",
+    )
+    assert (conflict.returncode, conflict.stdout) == (2, "")
+
+    preview = _run(tmp_path, "forget", note_id, "--dry-run", "--format", "json")
+    assert preview.returncode == 0, preview.stderr
+    assert json.loads(preview.stdout) == {"matched": 1, "deleted": 0, "dry_run": True}
+
+    deleted = _run(tmp_path, "forget", note_id, "--format", "json")
+    assert deleted.returncode == 0, deleted.stderr
+    assert json.loads(deleted.stdout) == {"matched": 1, "deleted": 1, "dry_run": False}
+    missing = _run(tmp_path, "forget", note_id, "--dry-run", "--format", "json")
+    assert (missing.returncode, missing.stdout) == (2, "")
+
+
+def test_search_sort_applies_before_pagination_and_keeps_relevance_as_default(tmp_path):
+    for text in ("login login login zebra", "login midden", "login alpha"):
+        result = _run(tmp_path, "remember", text)
+        assert result.returncode == 0, result.stderr
+
+    ranked = _run(tmp_path, "search", "login", "--limit", "1")
+    assert ranked.returncode == 0, ranked.stderr
+    assert [row["text"] for row in json.loads(ranked.stdout)] == ["login login login zebra"]
+
+    by_title = _run(tmp_path, "search", "login", "--sort", "title", "--limit", "1")
+    assert by_title.returncode == 0, by_title.stderr
+    assert [row["text"] for row in json.loads(by_title.stdout)] == ["login alpha"]
+
+    by_newest = _run(
+        tmp_path, "search", "login", "--sort", "newest", "--offset", "1", "--limit", "1"
+    )
+    assert by_newest.returncode == 0, by_newest.stderr
+    assert [row["text"] for row in json.loads(by_newest.stdout)] == ["login midden"]
+
+    invalid = _run(tmp_path, "search", "login", "--sort", "invalid")
+    assert invalid.returncode == 2
+    assert "invalid choice" in invalid.stderr
+
+
+def test_resolve_value_only_prints_a_unique_value_without_json(tmp_path):
+    value = "Keep retries low\nMaximum: 3"
+    result = _run(
+        tmp_path, "remember", value, "--policy-key", "retry.max", "--effective-from", "2026-01-01"
+    )
+    assert result.returncode == 0, result.stderr
+
+    normal = _run(tmp_path, "resolve", "retry.max")
+    assert json.loads(normal.stdout)["value"] == value
+
+    result = _run(tmp_path, "resolve", "retry.max", "--value-only")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == value + "\n"
+
+
+def test_resolve_value_only_reports_missing_values_and_conflicting_options(tmp_path):
+    missing = _run(tmp_path, "resolve", "missing", "--value-only")
+    assert (missing.returncode, missing.stdout) == (1, "")
+    assert "insufficient_evidence" in missing.stderr
+
+    invalid = _run(tmp_path, "resolve", "missing", "--value-only", "--explain")
+    assert (invalid.returncode, invalid.stdout) == (2, "")
+    assert "--explain" in invalid.stderr and "--value-only" in invalid.stderr
+    assert not (tmp_path / "memory.jsonl").exists()

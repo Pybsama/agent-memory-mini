@@ -297,16 +297,20 @@ def _print_json_out(obj, *, single_line: bool = False, out: str | None = None) -
     *out* are created when needed. Returns 0, or 2 after printing a clear
     error when the file cannot be written.
     """
-    text = json.dumps(obj, indent=None if single_line else 2, ensure_ascii=False)
+    text = json.dumps(obj, indent=None if single_line else 2, ensure_ascii=False) + "\n"
+    return _print_text_out(text, out)
+
+
+def _print_text_out(text: str, out: str | None) -> int:
     if out is not None:
         try:
             target = Path(out)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text + "\n", encoding="utf-8")
+            target.write_text(text, encoding="utf-8")
         except OSError as exc:
             print(f"error: cannot write {out}: {exc}", file=sys.stderr)
             return 2
-    print(text)
+    print(text, end="")
     return 0
 
 
@@ -688,7 +692,12 @@ def cmd_resolve(args) -> int:
     result = resolve_mod.resolve(
         records, args.policy_key, at=at, scope=args.scope, as_of=as_of, explanation=explanation
     )
-    if explanation is None:
+    if args.value_only:
+        if result["status"] != "resolved":
+            print(f"error: resolve returned {result['status']}", file=sys.stderr)
+            return 1
+        print(result["value"])
+    elif explanation is None:
         _print_json(result)
     else:
         print("\n".join(explanation))
@@ -986,6 +995,8 @@ def cmd_sync(args) -> int:
                 print(f"Behind: {behind}")
                 print(f"Last fetch: {status.get('last_fetch') or 'never'}")
                 print(f"Working tree: {tree}")
+        elif args.dry_run:
+            print(gitsync_mod.preview_sync(_store_path(args)))
         else:
             print(gitsync_mod.sync_store(_store_path(args)))
     except gitsync_mod.GitError as exc:
@@ -1151,8 +1162,11 @@ def cmd_graph(args) -> int:
     if args.json and args.format != "json":
         print(f"error: --json cannot be combined with --format {args.format}", file=sys.stderr)
         return 2
-    if args.record_id is None and args.format != "dot":
-        print("error: record_id is required unless using --format dot", file=sys.stderr)
+    if args.record_id is None and args.format not in ("dot", "mermaid"):
+        print(
+            "error: record_id is required unless using --format dot or mermaid",
+            file=sys.stderr,
+        )
         return 2
     if args.record_id is None and args.depth is not None:
         print("error: --depth requires a record_id", file=sys.stderr)
@@ -1167,6 +1181,9 @@ def cmd_graph(args) -> int:
     try:
         if args.format == "dot":
             print(graph_mod.to_dot(records, args.record_id, depth=depth))
+            return 0
+        if args.format == "mermaid":
+            print(graph_mod.to_mermaid(records, args.record_id, depth=depth))
             return 0
         found = graph_mod.neighbours(records, args.record_id, depth=depth)
     except ValueError as exc:
@@ -1233,7 +1250,7 @@ def cmd_search(args) -> int:
         results = search_mod.search_text(
             records,
             args.query,
-            limit=args.offset + args.limit,
+            limit=args.offset + args.limit if args.sort == "relevance" else len(records),
             regex=args.regex,
         )
     except re.error as exc:
@@ -1242,7 +1259,12 @@ def cmd_search(args) -> int:
     if not results and not args.json:
         print(f"No notes found matching {args.query!r}.")
         return 0
-    _print_json(results[args.offset :], single_line=args.json)
+    if args.sort == "title":
+        results.sort(key=_note_title_key)
+    elif args.sort == "newest":
+        stored_order = {id(record): index for index, record in enumerate(records)}
+        results.sort(key=lambda record: stored_order[id(record)], reverse=True)
+    _print_json(results[args.offset : args.offset + args.limit], single_line=args.json)
     return 0
 
 
@@ -1308,6 +1330,9 @@ def cmd_summary(args) -> int:
         print("error: --top must be a positive integer", file=sys.stderr)
         return 2
     smart = getattr(args, "smart", False)
+    if args.format == "csv" and (smart or args.json):
+        print("error: --format csv cannot be combined with --smart or --json", file=sys.stderr)
+        return 2
     if not smart and (getattr(args, "limit", None) is not None or getattr(args, "tag", None)):
         print("error: --limit and --tag need --smart", file=sys.stderr)
         return 2
@@ -1337,6 +1362,14 @@ def cmd_summary(args) -> int:
             return 0
         return _print_json_out(result, single_line=args.json, out=args.out)
     result = summary_mod.summarise(records, days=args.days, top=args.top)
+    if args.format == "csv":
+        buffer = io.StringIO()
+        writer = csv.writer(buffer, lineterminator="\n", quoting=csv.QUOTE_NONNUMERIC)
+        writer.writerow(("section", "name", "count"))
+        writer.writerows(("total", key, result[key]) for key in ("total", "recent"))
+        for section in ("by_tag", "by_session", "by_day"):
+            writer.writerows((section, name, count) for name, count in result[section].items())
+        return _print_text_out(buffer.getvalue(), args.out)
     if args.format == "markdown":
         print(summary_mod.render_markdown(result), end="")
         return 0
@@ -1631,6 +1664,9 @@ def cmd_export(args) -> int:
     columns = _parse_export_columns(args)
     if columns is None:
         return 2
+    if args.sort and args.format in ("handoff", "obsidian"):
+        print(f"error: --sort cannot be used with --format {args.format}", file=sys.stderr)
+        return 2
     if args.format == "obsidian":
         if not args.out:
             print(
@@ -1662,6 +1698,10 @@ def cmd_export(args) -> int:
     if args.days is not None:
         records = summary_mod.recent_records(records, args.days)
     records = summary_mod.filter_by_date(records, after, before)
+    if args.sort == "date":
+        records = sorted(records, key=handoff_mod._record_time)
+    elif args.sort == "title":
+        records = sorted(records, key=_note_title_key)
     if args.limit is not None:
         records = records[: args.limit]
     if args.format == "obsidian":
@@ -2173,8 +2213,23 @@ def cmd_edit(args) -> int:
 
 
 def cmd_forget(args) -> int:
+    def report(count: int, message: str, *, preview: bool = False) -> None:
+        if args.format == "json":
+            _print_json(
+                {"matched": count, "deleted": 0 if preview else count, "dry_run": preview},
+                single_line=True,
+            )
+        else:
+            print(message)
+
+    if args.record_id and args.tag:
+        print("error: provide either a record_id or --tag, not both", file=sys.stderr)
+        return 2
+    if args.tag and args.before:
+        print("error: provide either --tag or --before, not both", file=sys.stderr)
+        return 2
     targets = [bool(args.record_id), bool(args.before), bool(args.session), bool(args.tag)]
-    if sum(targets) > 1 and not (args.tag and (args.record_id or args.before)):
+    if sum(targets) > 1:
         print(
             "error: forget takes one target at a time: record_id, --before or --session",
             file=sys.stderr,
@@ -2187,22 +2242,18 @@ def cmd_forget(args) -> int:
         matches = sum(1 for r in records if r.get("session") == args.session)
         noun = "note" if matches == 1 else "notes"
         if not args.yes or args.dry_run:
-            print(
+            report(
+                matches,
                 f"Would delete {matches} {noun} in session {args.session!r}. "
-                "Re-run with --yes to delete."
+                "Re-run with --yes to delete.",
+                preview=True,
             )
             return 0
         deleted = store_mod.delete_by_session(store_path, args.session, passphrase=passphrase)
         noun = "note" if deleted == 1 else "notes"
-        print(f"Deleted {deleted} {noun}.")
+        report(deleted, f"Deleted {deleted} {noun}.")
         _maybe_commit_store(store_path, f"forget session {args.session!r}")
         return 0
-    if args.record_id and args.tag:
-        print("error: provide either a record_id or --tag, not both", file=sys.stderr)
-        return 2
-    if args.tag and args.before:
-        print("error: provide either --tag or --before, not both", file=sys.stderr)
-        return 2
     if args.tag:
         store_path = _store_path(args)
         passphrase = _passphrase_for(store_path)
@@ -2211,11 +2262,15 @@ def cmd_forget(args) -> int:
         matches = sum(1 for r in records if tag in [str(t).lower() for t in r.get("tags", [])])
         if not args.yes or args.dry_run:
             noun = "note" if matches == 1 else "notes"
-            print(f"Would delete {matches} {noun} tagged '{tag}'. Re-run with --yes to delete.")
+            report(
+                matches,
+                f"Would delete {matches} {noun} tagged '{tag}'. Re-run with --yes to delete.",
+                preview=True,
+            )
             return 0
         deleted = store_mod.delete_by_tag(store_path, tag, passphrase=passphrase)
         noun = "note" if deleted == 1 else "notes"
-        print(f"Deleted {deleted} {noun}.")
+        report(deleted, f"Deleted {deleted} {noun}.")
         _maybe_commit_store(store_path, f"forget notes tagged {tag}")
         return 0
     if args.before:
@@ -2235,25 +2290,37 @@ def cmd_forget(args) -> int:
                 keep.append(r)
         if not args.yes or args.dry_run:
             noun = "note" if matches == 1 else "notes"
-            print(
+            report(
+                matches,
                 f"Would delete {matches} {noun} dated on or before {cutoff.isoformat()}. "
-                "Re-run with --yes to delete."
+                "Re-run with --yes to delete.",
+                preview=True,
             )
             return 0
         store_mod.write_all(store_path, keep, passphrase=passphrase)
         noun = "note" if matches == 1 else "notes"
-        print(f"Deleted {matches} {noun}.")
+        report(matches, f"Deleted {matches} {noun}.")
         _maybe_commit_store(store_path, f"forget notes before {cutoff.isoformat()}")
         return 0
     if not args.record_id:
         print("error: forget requires a record_id, --before, --session or --tag", file=sys.stderr)
         return 2
     if args.dry_run:
-        return cmd_show(args)
+        if args.format != "json":
+            return cmd_show(args)
+        store_path = _store_path(args)
+        if (
+            store_mod.find(store_path, args.record_id, passphrase=_passphrase_for(store_path))
+            is None
+        ):
+            print(f"error: no unique note with id {args.record_id!r}", file=sys.stderr)
+            return 2
+        report(1, "", preview=True)
+        return 0
     if store_mod.delete(
         _store_path(args), args.record_id, passphrase=_passphrase_for(_store_path(args))
     ):
-        print(f"forgot {args.record_id}")
+        report(1, f"forgot {args.record_id}")
         _maybe_commit_store(_store_path(args), f"forget {args.record_id}")
         return 0
     print(f"error: no record with id {args.record_id}", file=sys.stderr)
@@ -2936,6 +3003,12 @@ def cmd_workspace_list(args) -> int:
         entry = config["workspaces"].get(name)
         store = entry["store"] if entry else str(DEFAULT_STORE)
         rows.append({"name": name, "store": store, "current": name == current})
+    if args.sort == "name":
+        rows.sort(key=lambda row: row["name"])
+    elif args.sort == "store":
+        rows.sort(key=lambda row: (row["store"], row["name"]))
+    elif args.sort == "current":
+        rows.sort(key=lambda row: (not row["current"], row["name"]))
     if args.json:
         print(json.dumps(rows, ensure_ascii=False))
         return 0
@@ -3854,11 +3927,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_decrypt)
 
     p = sub.add_parser("sync", help="Pull and push a git-backed store (needs init --git).")
-    p.add_argument(
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument(
         "--status",
         action="store_true",
         help="Report branch, ahead/behind versus the remote, and whether "
         "the working tree is clean, without pulling or pushing.",
+    )
+    mode.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview sync using the last fetched branch without writing or contacting origin.",
     )
     p.add_argument(
         "--json",
@@ -4052,7 +4131,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Knowledge cutoff: only evidence recorded by this time counts.",
     )
-    p.add_argument("--explain", action="store_true", help="Explain the chosen and skipped notes.")
+    resolve_output = p.add_mutually_exclusive_group()
+    resolve_output.add_argument(
+        "--explain", action="store_true", help="Explain the chosen and skipped notes."
+    )
+    resolve_output.add_argument(
+        "--value-only", action="store_true", help="Print only the resolved value."
+    )
     p.set_defaults(func=cmd_resolve)
     p = sub.add_parser(
         "conflicts",
@@ -4185,14 +4270,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.set_defaults(func=cmd_recall)
 
-    p = sub.add_parser("graph", help="Show neighbours of one note or export the graph as DOT.")
+    p = sub.add_parser(
+        "graph", help="Show neighbours of one note or export the graph as DOT or Mermaid."
+    )
     p.add_argument(
-        "record_id", nargs="?", help="Note id or unique prefix. Omit for the full DOT graph."
+        "record_id",
+        nargs="?",
+        help="Note id or unique prefix. Omit for the full DOT or Mermaid graph.",
     )
     p.add_argument("--depth", type=int, help="Hops to walk from the note (default: 1).")
     p.add_argument("--session", help="Limit the graph to one session (default: all sessions).")
     p.add_argument(
-        "--format", choices=("json", "dot"), default="json", help="JSON (default) or Graphviz DOT."
+        "--format",
+        choices=("json", "dot", "mermaid"),
+        default="json",
+        help="JSON (default), Graphviz DOT, or Mermaid.",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
     p.set_defaults(func=cmd_graph)
@@ -4227,6 +4319,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Treat the query as a regular expression over note text, ignoring case.",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
+    p.add_argument(
+        "--sort",
+        choices=("relevance", "newest", "title"),
+        default="relevance",
+        help="Sort matches by relevance (default), newest stored, or title.",
+    )
     p.set_defaults(func=cmd_search)
 
     p = sub.add_parser("list", aliases=["all"], help="List newest notes (alias: all).")
@@ -4294,16 +4392,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tag", default=None, help="With --smart, only rank notes having this tag.")
     p.add_argument(
         "--format",
-        choices=("json", "markdown"),
+        choices=("json", "markdown", "csv"),
         default="json",
         help="Print the summary as JSON (default) or as Markdown headings "
-        "and bullet lists (ignores --json).",
+        "and bullet lists (ignores --json), or counts as CSV.",
     )
     p.add_argument("--json", action="store_true", help="Print the JSON result on one line.")
     p.add_argument(
         "--out",
         default=None,
-        help="Also write the printed JSON to this file (parent directories are created).",
+        help="Also write JSON or CSV to this file (parent directories are created).",
     )
     p.set_defaults(func=cmd_summary)
 
@@ -4472,6 +4570,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--days", type=int, help="Only export notes from the last N days.")
     p.add_argument("--after", default=None, help="Only export notes on or after YYYY-MM-DD.")
     p.add_argument("--before", default=None, help="Only export notes on or before YYYY-MM-DD.")
+    p.add_argument(
+        "--sort",
+        choices=("date", "title"),
+        default=None,
+        help="Order notes by date (oldest first) or by title (alphabetical, "
+        "case-insensitive; the first line of the note text when a note has no title). "
+        "Default: the order in the store. Not available with --format handoff or obsidian.",
+    )
     p.add_argument("--limit", type=int, metavar="N", help="Export only the first N selected notes.")
     p.set_defaults(func=cmd_export)
 
@@ -4549,6 +4655,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Delete notes carrying this tag (use --yes to confirm).",
     )
     p.add_argument("--yes", action="store_true", help="Confirm bulk deletion without prompting.")
+    p.add_argument("--format", choices=("json",), help="Print a single-line JSON deletion summary.")
     p.set_defaults(func=cmd_forget)
 
     p = sub.add_parser("compact", help="Summarise old notes into one note per session or tag.")
@@ -4754,6 +4861,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--json",
         action="store_true",
         help="Print the workspaces as a single-line JSON array of name, store and current.",
+    )
+    wp.add_argument(
+        "--sort",
+        choices=("name", "store", "current"),
+        help="Order by workspace name, store path, or current workspace first.",
     )
     wp.set_defaults(func=cmd_workspace_list)
 
