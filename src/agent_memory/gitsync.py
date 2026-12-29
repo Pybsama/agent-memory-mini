@@ -16,7 +16,8 @@ Model, kept deliberately small:
 - `sync --status` is the read-only counterpart: it reports the branch,
   ahead/behind counts versus the last fetched `origin` branch, and
   whether the working tree is clean, without fetching, pulling,
-  pushing, or committing.
+  pushing, or committing. `sync --dry-run` previews the actions using
+  that same local snapshot and any pending change to the store.
 - `sync` commits any uncommitted store change, fetches `origin`,
   fast-forwards when one side is ahead, and when both sides diverged it
   merges with a three-way union of the store lines (see
@@ -44,6 +45,11 @@ from pathlib import Path
 
 DEFAULT_USER_NAME = "agent-memory"
 DEFAULT_USER_EMAIL = "agent-memory@localhost"
+_NO_REMOTE = (
+    "no remote configured; set one with "
+    "`agent-memory init --git --remote <url>` or "
+    "`git remote add origin <url>` in the store directory"
+)
 
 
 class GitError(Exception):
@@ -397,7 +403,8 @@ def sync_status(store_path: Path) -> dict:
         # An unborn branch still has a symbolic HEAD; a detached HEAD does not.
         symbolic = _git(repo, "symbolic-ref", "--short", "HEAD", check=False)
         branch = symbolic.stdout.strip() or None
-    porcelain = _git(repo, "status", "--porcelain").stdout
+    # A read-only check must not refresh the index on disk.
+    porcelain = _git(repo, "--no-optional-locks", "status", "--porcelain").stdout
     # The store lock file is a runtime artifact left next to the store by
     # every write; counting it would make the tree dirty forever. Git
     # porcelain paths always use forward slashes, on Windows too.
@@ -452,6 +459,41 @@ def sync_status(store_path: Path) -> dict:
     }
 
 
+def preview_sync(store_path: Path) -> str:
+    """Describe what a sync would do using only the last fetched refs."""
+    status = sync_status(store_path)
+    if not status["has_remote"]:
+        raise GitError(_NO_REMOTE)
+    branch = status["branch"]
+    if branch is None:
+        raise GitError("cannot preview sync on a detached HEAD; check out a branch first")
+    if status["ahead"] is None:
+        raise GitError("cannot preview sync before the first local commit")
+
+    # A pending store change creates a local commit before sync fetches.
+    # An unrelated dirty file must not turn a fast-forward into a merge.
+    name = store_name(store_path)
+    pending = _git(
+        repo_root(store_path), "--no-optional-locks", "status", "--porcelain", "--", name
+    ).stdout
+    lines = [f"Dry run on {branch} (last fetched refs, no fetch or changes made)."]
+    if pending:
+        lines.append(f"Would commit changes to {name}.")
+    ahead = status["ahead"] + int(bool(pending))
+    behind = status["behind"]
+    if status["remote"] is None:
+        lines.append(f"Would push {branch} to origin if the remote branch is still absent.")
+    elif ahead and behind:
+        lines.append(f"Would merge origin/{branch} and push ({ahead} ahead, {behind} behind).")
+    elif ahead:
+        lines.append(f"Would push {branch} to origin ({ahead} ahead).")
+    elif behind:
+        lines.append(f"Would fast-forward {branch} to origin/{branch} ({behind} behind).")
+    else:
+        lines.append(f"Already up to date with origin/{branch}.")
+    return "\n".join(lines)
+
+
 def sync_store(store_path: Path) -> str:
     """Pull then push a git-backed store; returns a short summary.
 
@@ -466,11 +508,7 @@ def sync_store(store_path: Path) -> str:
     name = store_name(store_path)
     _ensure_identity(repo)
     if not _has_remote(repo):
-        raise GitError(
-            "no remote configured; set one with "
-            "`agent-memory init --git --remote <url>` or "
-            "`git remote add origin <url>` in the store directory"
-        )
+        raise GitError(_NO_REMOTE)
     commit_store(store_path, "Update memory store")
     fetch = _git(repo, "fetch", "origin", check=False)
     if fetch.returncode != 0:

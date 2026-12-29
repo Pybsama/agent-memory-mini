@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `remember --quiet` saves the note without printing it. Warnings and errors still go to stderr.
 - `config show <key>` prints a single effective setting (`store` or `session`) as text or JSON (#443).
 - `stats --by-session` lists just the note counts per session and works with `--days`, `--top` and `--json` (#394).
+- `sync --dry-run` previews a sync from the last fetched branch without contacting the remote or changing the store (#445).
 - `graph --session NAME` limits JSON neighbours and DOT graphs to one session (#436).
 
 - One-command setup: `agent-memory start` creates the store,

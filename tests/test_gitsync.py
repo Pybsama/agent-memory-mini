@@ -483,6 +483,95 @@ def test_git_not_installed_fails_with_a_clear_error(tmp_path, command):
     assert "git is not installed" in result.stderr
 
 
+def test_sync_dry_run_previews_first_push_without_writing(tmp_path):
+    remote = _bare_remote(tmp_path)
+    store = _direct_store(tmp_path, remote)
+    repo = store.parent
+    _append_note(store, "a1", "a pending note")
+    before = store.read_bytes()
+    head = _git(repo, "rev-parse", "HEAD").stdout
+    index = (repo / ".git" / "index").read_bytes()
+    result = _run(tmp_path, "sync", "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert "Would commit" in result.stdout
+    assert "Would push" in result.stdout
+    assert "no fetch" in result.stdout
+    assert store.read_bytes() == before
+    assert _git(repo, "rev-parse", "HEAD").stdout == head
+    assert (repo / ".git" / "index").read_bytes() == index
+    assert not (repo / ".git" / "FETCH_HEAD").exists()
+    assert not _git(remote, "for-each-ref").stdout
+
+    # A regular sync still commits the pending store and pushes it.
+    assert _run(tmp_path, "sync").returncode == 0
+    assert _git(remote, "rev-parse", "HEAD").stdout == _git(repo, "rev-parse", "HEAD").stdout
+    assert _git(repo, "rev-parse", "HEAD").stdout != head
+    _remember(tmp_path, "one local commit")
+    assert "1 ahead" in gitsync_mod.preview_sync(store)
+    assert _commit_count(remote) == 2
+
+
+def test_sync_dry_run_uses_last_fetched_branch_and_only_counts_store_changes(tmp_path):
+    remote = _bare_remote(tmp_path)
+    store = _direct_store(tmp_path, remote)
+    gitsync_mod.sync_store(store)
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", str(remote), str(clone)], check=True)
+    other = clone / store.name
+    (clone / "scratch.txt").write_text("unrelated", encoding="utf-8")
+    _append_note(store, "a1", "on remote")
+    gitsync_mod.sync_store(store)
+    # The other machine's new commit is unknown until an explicit fetch.
+    assert "up to date" in gitsync_mod.preview_sync(other)
+    _git(clone, "fetch", "-q", "origin")
+    assert "Would fast-forward" in gitsync_mod.preview_sync(other)
+    _append_note(other, "b2", "pending locally")
+    plan = gitsync_mod.preview_sync(other)
+    assert "Would commit" in plan
+    assert "Would merge" in plan
+    assert _notes(other) == ["pending locally"]
+    assert _notes(store) == ["on remote"]
+    assert _commit_count(clone) == 1
+
+
+@pytest.mark.parametrize(
+    ("flag", "error"),
+    [("--status", "not allowed with argument"), ("--json", "--json needs --status")],
+)
+def test_sync_dry_run_rejects_invalid_combinations_before_writing(tmp_path, flag, error):
+    remote = _bare_remote(tmp_path)
+    store = _direct_store(tmp_path, remote)
+    _append_note(store, "a1", "not committed")
+    result = _run(tmp_path, "sync", "--dry-run", flag)
+    assert result.returncode == 2
+    assert error in result.stderr
+    assert _commit_count(store.parent) == 1
+    assert not _git(remote, "for-each-ref").stdout
+
+
+def test_sync_dry_run_needs_a_git_backed_store_with_a_remote(tmp_path):
+    result = _run(tmp_path, "sync", "--dry-run")
+    assert result.returncode == 1
+    assert "init --git" in result.stderr
+    store = _direct_store(tmp_path)
+    _append_note(store, "a1", "not committed")
+    result = _run(tmp_path, "sync", "--dry-run")
+    assert result.returncode == 1
+    assert "no remote" in result.stderr
+    assert _commit_count(store.parent) == 1
+
+
+def test_sync_dry_run_requires_a_branch_with_a_commit(tmp_path):
+    remote = _bare_remote(tmp_path)
+    store = _direct_store(tmp_path, remote)
+    _git(store.parent, "checkout", "-q", "--detach", "HEAD")
+    with pytest.raises(gitsync_mod.GitError, match="detached HEAD"):
+        gitsync_mod.preview_sync(store)
+    _git(store.parent, "checkout", "-q", "--orphan", "empty")
+    with pytest.raises(gitsync_mod.GitError, match="first local commit"):
+        gitsync_mod.preview_sync(store)
+
+
 def test_sync_status_reports_branch_ahead_behind_and_clean(tmp_path):
     remote = _bare_remote(tmp_path)
     _run(tmp_path, "init", "--git", "--remote", str(remote))
@@ -774,7 +863,7 @@ def _mock_status_git(monkeypatch, porcelain, branch="main", symbolic=""):
             stdout = branch + "\n" if branch else ""
         elif args[0] == "symbolic-ref":
             stdout = symbolic + "\n" if symbolic else ""
-        elif args[:2] == ("status", "--porcelain"):
+        elif args == ("--no-optional-locks", "status", "--porcelain"):
             stdout = porcelain
         else:  # pragma: no cover - unexpected call in this mock
             raise AssertionError(args)
