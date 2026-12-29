@@ -5012,8 +5012,8 @@ def test_search_sort_applies_before_pagination_and_keeps_relevance_as_default(tm
     invalid = _run(tmp_path, "search", "login", "--sort", "invalid")
     assert invalid.returncode == 2
     assert "invalid choice" in invalid.stderr
-    
-    
+
+
 def test_resolve_value_only_prints_a_unique_value_without_json(tmp_path):
     value = "Keep retries low\nMaximum: 3"
     result = _run(
