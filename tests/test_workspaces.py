@@ -533,3 +533,38 @@ def test_cli_workspace_rename_errors_change_nothing(tmp_path):
     assert corrupt.returncode == 2
     assert "not valid JSON" in corrupt.stderr
     assert "Traceback" not in corrupt.stderr
+
+
+def test_cli_workspace_list_sort(tmp_path):
+    for name, store in (("zeta", "a.jsonl"), ("alpha", "z.jsonl")):
+        result = _run_ws(tmp_path, "workspace", "add", name, "--store", str(tmp_path / store))
+        assert result.returncode == 0, result.stderr
+    result = _run_ws(tmp_path, "workspace", "use", "zeta")
+    assert result.returncode == 0, result.stderr
+
+    default = _run_ws(tmp_path, "workspace", "list", "--json")
+    assert [row["name"] for row in json.loads(default.stdout)] == ["default", "alpha", "zeta"]
+
+    by_name = _run_ws(tmp_path, "workspace", "list", "--sort", "name")
+    assert by_name.returncode == 0, by_name.stderr
+    assert [line[2:].split(" (", 1)[0] for line in by_name.stdout.splitlines()] == [
+        "alpha",
+        "default",
+        "zeta",
+    ]
+
+    by_store = _run_ws(tmp_path, "workspace", "list", "--sort", "store", "--json")
+    assert by_store.returncode == 0, by_store.stderr
+    assert [row["name"] for row in json.loads(by_store.stdout) if row["name"] != "default"] == [
+        "zeta",
+        "alpha",
+    ]
+
+    by_current = _run_ws(tmp_path, "workspace", "list", "--sort", "current", "--json")
+    assert by_current.returncode == 0, by_current.stderr
+    assert [row["name"] for row in json.loads(by_current.stdout)] == ["zeta", "alpha", "default"]
+
+    invalid = _run_ws(tmp_path, "workspace", "list", "--sort", "unknown")
+    assert invalid.returncode == 2
+    assert "invalid choice" in invalid.stderr
+    assert _run_ws(tmp_path, "workspace", "list", "--json").stdout == default.stdout

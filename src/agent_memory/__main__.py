@@ -2923,6 +2923,12 @@ def cmd_workspace_list(args) -> int:
         entry = config["workspaces"].get(name)
         store = entry["store"] if entry else str(DEFAULT_STORE)
         rows.append({"name": name, "store": store, "current": name == current})
+    if args.sort == "name":
+        rows.sort(key=lambda row: row["name"])
+    elif args.sort == "store":
+        rows.sort(key=lambda row: (row["store"], row["name"]))
+    elif args.sort == "current":
+        rows.sort(key=lambda row: (not row["current"], row["name"]))
     if args.json:
         print(json.dumps(rows, ensure_ascii=False))
         return 0
@@ -4755,6 +4761,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--json",
         action="store_true",
         help="Print the workspaces as a single-line JSON array of name, store and current.",
+    )
+    wp.add_argument(
+        "--sort",
+        choices=("name", "store", "current"),
+        help="Order by workspace name, store path, or current workspace first.",
     )
     wp.set_defaults(func=cmd_workspace_list)
 
