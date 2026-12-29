@@ -88,6 +88,7 @@ python -m agent_memory backup --verify --out snapshots/memory.jsonl
 
 # List backups by modification time, newest first, with UTC dates and sizes
 python -m agent_memory backup --list  # same listing, read-only, creates nothing
+python -m agent_memory backups --json  # a JSON array with name, modified_at and size_bytes
 python -m agent_memory backups
 
 # Preview cleanup by file modification time, then confirm deletion
@@ -258,6 +259,7 @@ python -m agent_memory recall --embed "car"
 # not. Preview first with --dry-run; --rules forces the heuristic and
 # --no-fallback fails instead of falling back
 python -m agent_memory extract --from-file chat.txt --dry-run
+python -m agent_memory extract --from-file chat.txt --dry-run --limit 3
 python -m agent_memory extract --from-file chat.txt
 python -m agent_memory extract "I live in Colombo. We decided to use PostgreSQL." --rules
 
@@ -292,6 +294,7 @@ python -m agent_memory list --sort title
 python -m agent_memory sessions
 python -m agent_memory sessions --sort count   # most notes first, ties by name
 python -m agent_memory sessions --sort name    # alphabetical
+python -m agent_memory sessions --sort count --limit 5  # five most active sessions
 python -m agent_memory sessions --json         # same counts on one line, for scripts
 python -m agent_memory sessions rename work office   # move every note in one session
 
@@ -343,6 +346,7 @@ python -m agent_memory recall "login" --format markdown --out results.md
 python -m agent_memory search "login bug"
 python -m agent_memory search "login" --session auth --tag bug --limit 5
 python -m agent_memory search "login" --session auth --tag bug --limit 5 --offset 5  # next page
+python -m agent_memory search "login" --sort title  # sort before limiting or paging
 python -m agent_memory search "login" --days 7
 python -m agent_memory search "login" --after 2026-11-01 --before 2026-11-30
 python -m agent_memory search "login" --json   # one line, for scripts
@@ -381,6 +385,8 @@ python -m agent_memory export --format jsonl --out notes.jsonl
 # decision metadata is not restored, and invalid lines are skipped.
 # CSV needs a text header. Optional tags use semicolons; session defaults to default.
 python -m agent_memory import notes.csv --dry-run
+# Add tags while preserving tags already present in the imported notes.
+python -m agent_memory import notes.csv --tags migrated,archive
 python -m agent_memory import notes.csv
 # Notion database CSV requires Name or Title. Optional Text follows the title
 # after a blank line. Tags are comma-separated and Session defaults to default.
@@ -390,6 +396,7 @@ python -m agent_memory import notion.csv --format notion-csv --dry-run
 python -m agent_memory import notion.csv --format notion-csv
 # Other file extensions are read as JSONL, while .md is read as the Markdown export format.
 python -m agent_memory import notes.jsonl
+python -m agent_memory import notes.jsonl --session imported  # override the input sessions
 # Round-trip a Markdown export back in: text, tags and session are preserved.
 python -m agent_memory import notes.md --format markdown
 # Import plain text notes separated by blank lines (multiline notes supported).
@@ -402,6 +409,7 @@ python -m agent_memory import notes.jsonl --dry-run
 # Export a JSON array, or filter exported notes by tag
 python -m agent_memory export --format json --out notes.json
 python -m agent_memory export --tag auth --out auth-tagged.csv
+python -m agent_memory export --format json --tag auth --limit 10
 
 # Export a standalone HTML page to view or share in a browser
 # (note text, tags and titles are HTML-escaped)
@@ -419,6 +427,9 @@ python -m agent_memory export --format handoff --days 30 --out HANDOFF.md
 python -m agent_memory export --columns text,tags --out slim-notes.csv
 # Export only notes having every listed tag
 python -m agent_memory export --tags bug,auth --out bug-auth.csv
+# Order exported notes by date (oldest first) or alphabetically by title;
+# without --sort they keep the order they have in the store
+python -m agent_memory export --sort title --out by-title.csv
 
 # Counts only, no invented content
 python -m agent_memory summary --days 7
@@ -430,8 +441,10 @@ python -m agent_memory summary --json
 # Print the same counts as Markdown headings and bullet lists, for pasting
 # into a README, issue, or daily note
 python -m agent_memory summary --format markdown
-# Save Markdown with shell redirection; summary --out applies to JSON output.
+# Save Markdown with shell redirection.
 python -m agent_memory summary --format markdown > summary.md
+# Export total and recent counts and counts by tag, session and UTC day.
+python -m agent_memory summary --format csv --out summary.csv
 
 # Show only the top three tags
 python -m agent_memory summary --top 3
@@ -456,6 +469,7 @@ python -m agent_memory stats --days 30
 python -m agent_memory stats --days 30 --top 5
 python -m agent_memory stats --by-session --days 7 --top 3
 python -m agent_memory stats --json   # one line, for scripts
+python -m agent_memory stats --format markdown
 # An empty store prints zeros (oldest/newest are null) and exits with code 0
 
 # Preview a date-based deletion without changing the store
@@ -466,6 +480,8 @@ python -m agent_memory forget --tag old
 
 # Delete every note carrying a tag
 python -m agent_memory forget --tag old --yes
+# Get matched, deleted and dry_run in a single JSON object
+python -m agent_memory forget --tag old --yes --format json
 
 # Preview a note by unique ID prefix without deleting it
 python -m agent_memory forget a1b2 --dry-run
@@ -481,8 +497,11 @@ python -m agent_memory edit a1b2c3d4 --text "fixed login bug properly"
 # Append a line without replacing the original text
 python -m agent_memory edit a1b2c3d4 --append "verified in staging"
 python -m agent_memory edit a1b2 --tags bug,auth
+# Add one tag while keeping existing tags
+python -m agent_memory edit a1b2 --add-tag release
 # Remove one tag while keeping the remaining tags
 python -m agent_memory edit a1b2 --remove-tag auth
+python -m agent_memory edit a1b2 --append "tested locally" --quiet  # update without printing the note
 
 # Preview compacting notes dated before a date (changes nothing)
 python -m agent_memory compact --before 2026-01-01 --dry-run
@@ -584,11 +603,16 @@ agent-memory graph a1b2c3d4 --session work  # neighbours within work
 agent-memory graph --session work --format dot > work.dot
 agent-memory graph --format dot > memory.dot  # export the whole graph
 agent-memory graph a1b2c3d4 --depth 2 --format dot > nearby.dot
+agent-memory graph --format mermaid > memory.mmd  # export for Mermaid
 agent-memory recall "rate limit" --graph
 ```
 
 `graph` still prints JSON for a note by default. Use `--format dot` to
 render the graph with Graphviz, for example `dot -Tsvg memory.dot -o memory.svg`.
+Use `--format mermaid` to export the same graph as a Mermaid flowchart; paste
+the output into a Mermaid-compatible viewer. Both formats show note IDs,
+including isolated notes, and label edges with their weight and link or tag
+reason, but do not include note text.
 The DOT file includes note IDs (even isolated ones), edge weights and link
 or tag labels, not note text. Review IDs and tags before sharing it.
 
@@ -935,6 +959,9 @@ agent-memory workspace list
 #   default (.agent-memory/memory.jsonl)
 # * myproject (/home/user/projects/myproject/.agent-memory/memory.jsonl)
 agent-memory workspace list --json
+
+# Show the current workspace first, then sort the rest by name
+agent-memory workspace list --sort current
 # [{"name": "default", "store": ".agent-memory/memory.jsonl", "current": false}, {"name": "myproject", "store": "/home/user/projects/myproject/.agent-memory/memory.jsonl", "current": true}]
 agent-memory workspace current
 # myproject (store: /home/user/projects/myproject/.agent-memory/memory.jsonl)
@@ -1073,7 +1100,7 @@ belong to the top session and two to the remaining sessions. Choose either
 
 **Consolidate.** `consolidate --session NAME` folds one session's notes into durable consolidated notes and prints their ids as JSON (`consolidated_ids`, with the source ids for each). Decision notes are grouped by `policy_key` and `scope`: each group becomes one consolidated decision note keeping that `policy_key` and `scope`, the latest source's `effective_from` and `valid_until`, and superseding that latest source, so `resolve` answers with the consolidated note from that effective date on. Plain notes without decision fields become one plain consolidated note for the session, with no policy key invented for them. Every consolidated note lists the source texts and ids, records them in a `consolidated_from` field, and carries the `consolidated` tag plus the sources' tags. The originals stay in the store unless `--delete-originals` is passed. A missing or empty session (or a session holding only consolidated notes) prints a clear error and exits with code 2, and re-running the command reuses the consolidated notes it already wrote instead of duplicating them.
 
-**Resolve.** `resolve <policy_key>` answers "what did we know on this date, for this app, at that time?" A decision note carries `recorded_at` (set automatically when the note is stored, never changed by `remember --date`), `effective_from` (when it takes effect, defaults to `recorded_at`), an optional `valid_until`, a `scope` (`mobile`, `web`, or `all`), and an optional `supersedes` id. `resolve` only trusts notes with these fields, picks the applicable note with the latest `effective_from`, and returns its text plus `source_id`. `--as-of` limits the evidence to what was recorded by that time. If two applicable notes conflict it returns `ambiguous` with both notes; if none applies it returns `insufficient_evidence`.
+**Resolve.** `resolve <policy_key>` answers "what did we know on this date, for this app, at that time?" A decision note carries `recorded_at` (set automatically when the note is stored, never changed by `remember --date`), `effective_from` (when it takes effect, defaults to `recorded_at`), an optional `valid_until`, a `scope` (`mobile`, `web`, or `all`), and an optional `supersedes` id. `resolve` only trusts notes with these fields, picks the applicable note with the latest `effective_from`, and returns its text plus `source_id`. `--as-of` limits the evidence to what was recorded by that time. If two applicable notes conflict it returns `ambiguous` with both notes; if none applies it returns `insufficient_evidence`. Use `--value-only` to print only the selected text. If there is no unique value, the command prints the status to stderr and exits 1. This option cannot be combined with `--explain`.
 
 ## Encryption
 
@@ -1109,6 +1136,7 @@ policies and notes not yet known at `--as-of`.
 
 ```bash
 agent-memory resolve login.rate_limit --at 2026-12-12 --scope mobile --explain
+agent-memory resolve login.rate_limit --scope mobile --value-only
 ```
 
 **Conflicts.** `conflicts <policy_key>` finds contradicting decision notes before they bite: pairs with the same `policy_key` whose scopes can apply to the same app (equal scopes, or one of them `all`) and whose effective windows overlap, but with different text. Notes superseded by another note are ignored, and `--scope` narrows the check to one app (default: all scopes). Each conflict lists both `source_ids`, the two notes, and the overlap window (`overlap_from`, `overlap_until`, null when the overlap never ends); with no conflicts it prints an empty list and `count` 0. With no policy key, `conflicts` checks every key in the store and reports only live contradictions: superseded and expired decision notes and plain notes never warn, the same rule `doctor` uses for its contradiction warnings.

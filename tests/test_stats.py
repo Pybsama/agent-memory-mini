@@ -141,6 +141,27 @@ def test_stats_days_limits_counts_and_shows_notes_per_day(tmp_path):
     }
 
 
+def test_stats_markdown_reports_counts_and_rejects_conflicting_flags(tmp_path):
+    for name in ("deploy", "review"):
+        saved = _run(tmp_path, "remember", f"note for {name}", "--session", name, "--tags", name)
+        assert saved.returncode == 0, saved.stderr
+
+    default = _run(tmp_path, "stats", "--top", "1")
+    assert json.loads(default.stdout)["total_notes"] == 2
+    markdown = _run(tmp_path, "stats", "--top", "1", "--format", "markdown")
+    assert markdown.returncode == 0, markdown.stderr
+    assert "# Memory statistics" in markdown.stdout
+    assert "- Total notes: 2" in markdown.stdout
+    assert "## By session\n\n- deploy: 1\n- Omitted counts: 1" in markdown.stdout
+    assert "## Notes per day" in markdown.stdout
+
+    for flag in ("--json", "--by-tag"):
+        invalid = _run(tmp_path, "stats", "--format", "markdown", flag)
+        assert invalid.returncode == 2
+        assert "cannot be combined" in invalid.stderr
+        assert invalid.stdout == ""
+
+
 def test_stats_by_session_orders_counts_and_includes_the_default(tmp_path):
     stamp = datetime.now(timezone.utc).isoformat()
     _write_store(
