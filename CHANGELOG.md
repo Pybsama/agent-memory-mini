@@ -9,6 +9,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - Return a JSON deletion summary from `forget --format json`.
+- Sort `search` matches by relevance, newest stored, or title with `--sort`.
+- Sort `workspace list` by name, store path, or current workspace with `--sort`.
+- Print just a resolved decision with `resolve --value-only`.
+- `export --sort date` and `export --sort title` order the exported notes, oldest first or alphabetically by title. Without `--sort` the store order is kept (#438).
+- `summary --format csv` exports summary counts in `section,name,count` columns.
+- `import --tags TAGS` adds a comma-separated list of tags to each imported note.
+- `extract --limit N` caps the number of facts previewed or saved.
+- `stats --format markdown` renders the complete statistics report as Markdown.
+- `edit --add-tag TAG` adds a tag without replacing the note's existing tags.
+- `backups --json` lists backup names, UTC modification dates and sizes as JSON.
+- `export --limit N` exports the first N notes that pass the filters.
+- `import --session NAME` assigns every imported note to one session.
+- `edit --quiet` updates the note without printing the result.
+- `sessions --limit N` shows the first N sessions after sorting.
+- `remember --quiet` saves the note without printing it. Warnings and errors still go to stderr.
+- `config show <key>` prints a single effective setting (`store` or `session`) as text or JSON (#443).
+- `stats --by-session` lists just the note counts per session and works with `--days`, `--top` and `--json` (#394).
+- `graph --session NAME` limits JSON neighbours and DOT graphs to one session (#436).
+
 - One-command setup: `agent-memory start` creates the store,
   detects and configures MCP clients (Claude Code, Cursor, VS Code,
   Codex), installs the auto-capture hooks, and saves one welcome
@@ -32,6 +51,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   names stay for scripts and existing habits. Help and shell
   completion (bash, zsh, fish, powershell) list both. Created by
   Umesh Tharuka Malaviarachchi at Histic and Xylos Labs.
+
+- Nushell completion: `agent-memory completion nushell` generates an
+  importable module with native completion declarations for commands,
+  aliases, nested commands, flags, choices and paths.
 
 ## [0.15.0] - 2026-12-26
 

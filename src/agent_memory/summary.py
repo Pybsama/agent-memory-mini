@@ -295,6 +295,35 @@ def store_stats(
     return result
 
 
+def render_stats_markdown(stats: dict) -> str:
+    """Render the same store statistics that are available as JSON."""
+    days = stats["days"]
+    lines = [
+        "# Memory statistics" if days is None else f"# Memory statistics (last {days} days)",
+        "",
+        f"- Total notes: {stats['total_notes']}",
+        f"- Sessions: {stats['sessions']}",
+        f"- Tags: {stats['tags']}",
+        f"- Decision notes: {stats['decision_notes']}",
+        f"- Oldest note: {stats['oldest'] or 'none'}",
+        f"- Newest note: {stats['newest'] or 'none'}",
+        f"- Store size: {stats['store_size_bytes']} bytes",
+    ]
+    for heading, key in (
+        ("By session", "by_session"),
+        ("By tag", "by_tag"),
+        ("Notes per day", "notes_per_day"),
+    ):
+        lines.extend(["", f"## {heading}", ""])
+        lines.extend(f"- {_one_line(name)}: {count}" for name, count in stats[key].items())
+        omitted = stats.get("other", {}).get(key, 0)
+        if omitted:
+            lines.append(f"- Omitted counts: {omitted}")
+        elif not stats[key]:
+            lines.append("- none")
+    return "\n".join(lines) + "\n"
+
+
 def summarise(records: list, days: int = 7, top: int | None = None) -> dict:
     recent = recent_records(records, days)
     tag_counts = Counter(
