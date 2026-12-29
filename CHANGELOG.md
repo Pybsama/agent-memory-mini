@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `graph --format mermaid` exports all notes or a selected note's
+  neighbours as a Mermaid flowchart, including isolated note IDs and
+  edge reasons and weights; JSON and DOT output are unchanged.
 - Return a JSON deletion summary from `forget --format json`.
 - Sort `search` matches by relevance, newest stored, or title with `--sort`.
 - Sort `workspace list` by name, store path, or current workspace with `--sort`.

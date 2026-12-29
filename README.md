@@ -603,11 +603,16 @@ agent-memory graph a1b2c3d4 --session work  # neighbours within work
 agent-memory graph --session work --format dot > work.dot
 agent-memory graph --format dot > memory.dot  # export the whole graph
 agent-memory graph a1b2c3d4 --depth 2 --format dot > nearby.dot
+agent-memory graph --format mermaid > memory.mmd  # export for Mermaid
 agent-memory recall "rate limit" --graph
 ```
 
 `graph` still prints JSON for a note by default. Use `--format dot` to
 render the graph with Graphviz, for example `dot -Tsvg memory.dot -o memory.svg`.
+Use `--format mermaid` to export the same graph as a Mermaid flowchart; paste
+the output into a Mermaid-compatible viewer. Both formats show note IDs,
+including isolated notes, and label edges with their weight and link or tag
+reason, but do not include note text.
 The DOT file includes note IDs (even isolated ones), edge weights and link
 or tag labels, not note text. Review IDs and tags before sharing it.
 
