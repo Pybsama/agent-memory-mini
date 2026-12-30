@@ -99,6 +99,26 @@ def test_cli_remember_quiet_saves_without_printing(tmp_path):
     assert store.read_bytes() == before
 
 
+def test_cli_count_accepts_inclusive_date_bounds(tmp_path):
+    timestamps = (
+        "2026-01-03T00:30:00+01:00",  # January 2 in UTC
+        "2026-01-03T00:00:00+00:00",
+        "2026-01-06T00:30:00+01:00",  # January 5 in UTC
+    )
+    for i, timestamp in enumerate(timestamps):
+        result = _run(tmp_path, "remember", f"note {i}", "--date", timestamp)
+        assert result.returncode == 0, result.stderr
+    assert json.loads(_run(tmp_path, "count").stdout) == {"count": 3}
+    bounded = _run(tmp_path, "count", "--after", "2026-01-03", "--before", "2026-01-05")
+    assert bounded.returncode == 0, bounded.stderr
+    assert json.loads(bounded.stdout) == {"count": 2}
+    for flags in (["--after", "invalid"], ["--after", "2026-01-05", "--before", "2026-01-03"]):
+        invalid = _run(tmp_path, "count", *flags)
+        assert invalid.returncode == 2
+        assert "--after" in invalid.stderr
+        assert not invalid.stdout
+
+
 def test_cli_version_without_subcommand(tmp_path):
     result = _run(tmp_path, "--version")
     assert result.returncode == 0, result.stderr

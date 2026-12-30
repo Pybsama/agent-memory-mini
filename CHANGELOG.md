@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `count --after DATE --before DATE` counts notes in an inclusive UTC date range.
 - `graph --format mermaid` exports all notes or a selected note's
   neighbours as a Mermaid flowchart, including isolated note IDs and
   edge reasons and weights; JSON and DOT output are unchanged.
